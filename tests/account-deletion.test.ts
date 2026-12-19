@@ -3,6 +3,7 @@ import { before, beforeEach, mock, test } from "node:test";
 import { AppError } from "../src/server/http";
 import { verifiedAuthor } from "../src/server/operations/attribution";
 let target: { email: string; role: string; active: boolean } | null;
+let publishingImage = false;
 let activeAdmin = true,
   anotherAdmin = true,
   sending = false;
@@ -23,6 +24,11 @@ async function query(sql: string, values: unknown[] = []) {
     return { rows: anotherAdmin ? [{}] : [], rowCount: anotherAdmin ? 1 : 0 };
   if (sql.includes("SELECT status,COALESCE(lease_until"))
     return { rows: ops, rowCount: ops.length };
+  if (sql.includes("SELECT id FROM metro_attachments"))
+    return {
+      rows: publishingImage ? [{ id: "1" }] : [],
+      rowCount: publishingImage ? 1 : 0,
+    };
   if (sql.includes("SELECT 1 FROM metro_email_jobs"))
     return { rows: sending ? [{}] : [], rowCount: sending ? 1 : 0 };
   return { rows: [], rowCount: 1 };
@@ -56,6 +62,7 @@ beforeEach(() => {
   activeAdmin = true;
   anotherAdmin = true;
   sending = false;
+  publishingImage = false;
   ops = [];
   calls = [];
 });
@@ -155,5 +162,22 @@ test("detached comments retain submission-time trust, not a replacement account 
       checkpoint: { authorRole: "collaborator" },
     }),
     false,
+  );
+});
+
+test("image publication blocks deletion and unattached drafts expire on safe deletion", async () => {
+  publishingImage = true;
+  await assert.rejects(deletion.deleteAccount("admin", "reader"), {
+    code: "account_delete_busy",
+  });
+  assert.equal(changes().length, 0);
+  publishingImage = false;
+  await deletion.deleteAccount("admin", "reader");
+  assert.ok(
+    calls.some(
+      (c) =>
+        c.sql.includes("UPDATE metro_attachments SET expires_at") &&
+        c.sql.includes("operation_id IS NULL"),
+    ),
   );
 });

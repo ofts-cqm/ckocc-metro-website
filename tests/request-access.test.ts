@@ -12,6 +12,10 @@ const user: ActiveUser = {
   name: "AccountPlayer",
   role: "collaborator",
 };
+let visibleImages: import("../src/lib/attachments").PublishedAttachment[] = [];
+mock.module("../src/server/attachments/store.ts", {
+  namedExports: { getOperationAttachments: async () => visibleImages },
+});
 let signedIn = true;
 let active = true;
 let validSession = true;
@@ -205,6 +209,7 @@ beforeEach((t) => {
   registeredNames = ["AccountPlayer", "DisabledPlayer"];
   nameChecks = 0;
   listedComments = [];
+  visibleImages = [];
   process.env.ABUSE_HASH_SECRET = "a".repeat(32);
   process.env.TURNSTILE_SECRET_KEY = "test-secret";
   t.mock.method(globalThis, "fetch", async (url: unknown) => {
@@ -701,4 +706,101 @@ test("deleted account operations cannot execute as guest work", async () => {
   assert.equal(result.retry, false);
   assert.equal(writes.length, 0);
   assert.equal(finished.at(-1), "failed");
+});
+
+test("guests cannot attach image references to requests or replies", async () => {
+  signedIn = false;
+  for (const [send, body] of [
+    [handlers.postRequest, general],
+    [handlers.postComment, comment],
+  ] as const) {
+    const response = await send(
+      request({
+        ...body,
+        gameName: "Visitor",
+        attachmentDraftId: "draft-1",
+        attachments: [{ id: "1", caption: "station" }],
+      }),
+      context,
+    );
+    assert.equal(response.status, 401);
+  }
+  assert.equal(accepted.length, 0);
+});
+
+test("all active signed-in roles submit attachment references with their account name", async () => {
+  for (const role of ["subscriber", "collaborator", "admin"] as const) {
+    user.role = role;
+    if (role === "subscriber") registeredNames = [];
+    const response = await handlers.postRequest(
+      request({
+        ...general,
+        gameName: "Forged",
+        attachmentDraftId: "draft-1",
+        attachments: [{ id: "1", caption: "station" }],
+      }),
+      context,
+    );
+    assert.equal(response.status, 202, await response.text());
+    assert.equal(accepted.at(-1)?.payload.gameName, user.name);
+    assert.deepEqual(accepted.at(-1)?.payload.attachments, [
+      { id: "1", caption: "station" },
+    ]);
+  }
+});
+
+test("moderation hides images without changing historical comment attribution or template", async () => {
+  challengeAction = "comment";
+  assert.equal(
+    (
+      await handlers.postComment(
+        request({
+          ...comment,
+          attachmentDraftId: "draft-1",
+          attachments: [{ id: "1", caption: "station" }],
+        }),
+        context,
+      )
+    ).status,
+    202,
+  );
+  operation.result = { commentId: 88 };
+  const images = [
+    {
+      id: "1",
+      caption: "station",
+      imageUrl: "https://test.public.blob.vercel-storage.com/attachments/1.png",
+      previewUrl:
+        "https://test.public.blob.vercel-storage.com/attachments/1.webp",
+      width: 1920,
+      height: 1080,
+    },
+  ];
+  operation.checkpoint.discussionAttachments = images;
+  const body = commentTemplate(
+    operation.payload as never,
+    operation.id,
+    true,
+    issue.html_url,
+    images,
+  );
+  listedComments = [
+    {
+      id: 88,
+      body,
+      user: { login: "metro-bot" },
+      created_at: "2026-12-18T12:00:00Z",
+      updated_at: "2026-12-18T12:00:00Z",
+    },
+  ];
+  visibleImages = images;
+  assert.equal((await issueComments(42, 1)).comments[0].attachments?.length, 1);
+  visibleImages = [];
+  process.env.ATTACHMENTS_MAX_IMAGES_PER_POST = "1";
+  const result = (await issueComments(42, 1)).comments[0];
+  assert.equal(result.nameVerification, "verified");
+  assert.deepEqual(result.attachments, []);
+  assert.equal(result.body, body);
+  assert.equal(writes.length, 0);
+  delete process.env.ATTACHMENTS_MAX_IMAGES_PER_POST;
 });

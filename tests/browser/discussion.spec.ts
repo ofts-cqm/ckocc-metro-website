@@ -69,7 +69,11 @@ async function mockDiscussion(
     }
     if (path === "/api/auth/session") {
       await route.fulfill({ json: { user: null } });
-    } else if (path === "/api/mentions") {
+    } else if (path === "/api/attachments/config")
+      await route.fulfill({
+        json: { maxImages: 5, maxBytes: 10485760, maxPixels: 32000000 },
+      });
+    else if (path === "/api/mentions") {
       await route.fulfill({ json: { suggestions: [], remaining: 3 } });
     } else if (path === `/api/issues/${issueNumber}`) {
       calls.issue++;
@@ -230,6 +234,10 @@ test("a guest can reply and select a mention with the remaining allowance visibl
     const method = route.request().method();
     if (path === "/api/auth/session")
       await route.fulfill({ json: { user: null } });
+    else if (path === "/api/attachments/config")
+      await route.fulfill({
+        json: { maxImages: 5, maxBytes: 10485760, maxPixels: 32000000 },
+      });
     else if (path === "/api/mentions")
       await route.fulfill({
         json: {
@@ -363,6 +371,10 @@ test("an administrator sees reply and line request notifications", async ({
           page: 1,
           hasMore: false,
         },
+      });
+    else if (path === "/api/attachments/config")
+      await route.fulfill({
+        json: { maxImages: 5, maxBytes: 10485760, maxPixels: 32000000 },
       });
     else if (path === "/api/mentions")
       await route.fulfill({ json: { suggestions: [], remaining: null } });

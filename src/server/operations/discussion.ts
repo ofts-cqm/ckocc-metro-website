@@ -1,3 +1,4 @@
+import type { PublishedAttachment } from "@/lib/attachments";
 import { verifiedAuthor } from "./attribution";
 import type { RequestPayload, CommentPayload } from "@/lib/contracts";
 import {
@@ -97,10 +98,24 @@ export async function processDiscussion(op: Operation, token: string) {
   const { owner, repo } = repositoryConfig();
   // Fail before any write if recovery identity is not configured.
   expectedBotLogin();
+  let attachments = (op.checkpoint.discussionAttachments ??
+    []) as PublishedAttachment[];
+  if (
+    Array.isArray(op.payload.attachments) &&
+    op.payload.attachments.length &&
+    !op.checkpoint.discussionAttachments
+  ) {
+    const { publishDiscussionAttachments } =
+      await import("@/server/attachments/storage");
+    attachments = await publishDiscussionAttachments(op);
+    // Immutable metadata keeps recovery and attribution stable after moderation.
+    await checkpoint(op.id, token, { discussionAttachments: attachments });
+  }
   if (op.kind === "request") {
     const template = requestTemplate(
       op.payload as unknown as RequestPayload,
       op.id,
+      attachments,
     );
     if (op.checkpoint.discussionResult)
       return op.checkpoint.discussionResult as Record<string, unknown>;
@@ -123,6 +138,7 @@ export async function processDiscussion(op: Operation, token: string) {
     op.id,
     verifiedAuthor(op),
     issueUrl,
+    attachments,
   );
   if (op.checkpoint.discussionResult)
     return op.checkpoint.discussionResult as Record<string, unknown>;
@@ -137,6 +153,7 @@ export async function processDiscussion(op: Operation, token: string) {
               op.id,
               false,
               issueUrl,
+              attachments,
             ),
           ]
         : body,

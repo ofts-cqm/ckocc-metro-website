@@ -1,3 +1,4 @@
+import type { AttachmentReference, PublishedAttachment } from "./attachments";
 export type Locale = "en-US" | "zh-CN" | "zh-HK";
 export type LocalePath = "en-us" | "zh-cn" | "zh-hk";
 export type LineType =
@@ -14,14 +15,18 @@ export type Station = {
   dimension: string;
 };
 export type MentionSelection = { userId: string; start: number; end: number };
-export type GeneralRequest = {
+export type DiscussionAttachments = {
+  attachmentDraftId?: string;
+  attachments?: AttachmentReference[];
+};
+export type GeneralRequest = DiscussionAttachments & {
   kind: "general";
   gameName: string;
   locale: Locale;
   comment: string;
   mentions?: MentionSelection[];
 };
-export type LineRequest = {
+export type LineRequest = DiscussionAttachments & {
   kind: "line-update";
   gameName: string;
   locale: Locale;
@@ -34,7 +39,7 @@ export type LineRequest = {
   notes: string;
 };
 export type RequestPayload = GeneralRequest | LineRequest;
-export type CommentPayload = {
+export type CommentPayload = DiscussionAttachments & {
   gameName: string;
   locale: Locale;
   comment: string;
@@ -57,8 +62,10 @@ export type IssueSummary = {
 export type IssueDetail = IssueSummary & {
   body: string;
   request?: RequestPayload | null;
+  attachments?: PublishedAttachment[];
 };
 export type IssueComment = {
+  attachments?: PublishedAttachment[];
   id: number;
   body: string;
   gameName: string | null;

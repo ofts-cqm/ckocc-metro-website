@@ -427,6 +427,9 @@ test("updates start compact, support keyboard expansion, and stop check polling 
   const requests = control.reviews;
   await item.locator("summary").click();
   await expect(item.locator(".map-check-widget")).toBeHidden();
+  // Native details visibility changes before its queued toggle event and React
+  // effect cleanup. Run time normally so that lifecycle settles before jumping.
+  await page.clock.runFor(1000);
   await page.clock.fastForward(30000);
   expect(control.reviews).toBe(requests);
   await page.setViewportSize({ width: 375, height: 812 });
@@ -441,6 +444,8 @@ test("updates start compact, support keyboard expansion, and stop check polling 
   });
   await item.locator("summary").click();
   await expect(item.locator(".map-check-widget")).toBeVisible();
+  // Reopening also needs to deliver toggle and register the polling interval.
+  await page.clock.runFor(1000);
   await page.clock.fastForward(15000);
   await expect.poll(() => control.reviews).toBeGreaterThan(requests);
 });

@@ -85,6 +85,16 @@ export async function deleteAccount(actorId: string, targetId: string) {
         "Finish or reconcile this account's outstanding work before deleting it.",
         409,
       );
+    const publishingAttachments = await client.query(
+      "SELECT id FROM metro_attachments WHERE owner_id=$1 AND status='publishing' FOR UPDATE",
+      [targetId],
+    );
+    if (publishingAttachments.rows.length)
+      throw new AppError(
+        "account_delete_busy",
+        "Reconcile this account's image publication before deleting it.",
+        409,
+      );
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
       `email-address:${user.email.toLowerCase()}`,
     ]);
@@ -125,6 +135,10 @@ export async function deleteAccount(actorId: string, targetId: string) {
     );
     await client.query(
       "UPDATE metro_uploads SET expires_at=LEAST(expires_at,now()) WHERE owner_id=$1",
+      [targetId],
+    );
+    await client.query(
+      "UPDATE metro_attachments SET expires_at=LEAST(expires_at,now()) WHERE owner_id=$1 AND operation_id IS NULL",
       [targetId],
     );
     await client.query(

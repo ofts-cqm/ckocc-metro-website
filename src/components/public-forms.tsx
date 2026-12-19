@@ -23,6 +23,11 @@ import type {
   RequestPayload,
 } from "@/lib/contracts";
 import { commentSchema, requestSchema } from "@/lib/schemas";
+import {
+  AttachmentErrorNotice,
+  AttachmentComposer,
+  useAttachmentDraft,
+} from "./discussion-attachments";
 import { Turnstile } from "./turnstile";
 import {
   api,
@@ -337,6 +342,7 @@ export function RequestFormPage() {
     useDraft<PublicAttempt | null>("request-attempt-v1", null);
   const receipt = attempt?.receipt ?? null;
   const [done, setDone] = useState(false);
+  const attachments = useAttachmentDraft("request");
   const gameName = auth.user?.name ?? draft.gameName;
   const set = <K extends keyof RequestDraft>(key: K, value: RequestDraft[K]) =>
     setDraft((previous) => ({ ...previous, [key]: value }));
@@ -359,7 +365,7 @@ export function RequestFormPage() {
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || receipt || auth.loading) return;
+    if (busy || receipt || auth.loading || attachments.blocked) return;
     setError(null);
     if (!challengeToken) {
       setError(new ApiError("CHALLENGE_REQUIRED"));
@@ -405,7 +411,7 @@ export function RequestFormPage() {
             })),
             notes: draft.notes,
           };
-    const parsed = requestSchema.safeParse(raw);
+    const parsed = requestSchema.safeParse({ ...raw, ...attachments.payload });
     if (!parsed.success) {
       setError(new ApiError("VALIDATION_ERROR"));
       return;
@@ -467,6 +473,7 @@ export function RequestFormPage() {
             onSuccess={() => {
               setDone(true);
               clearDraft();
+              attachments.clear();
             }}
           />
           {done && (
@@ -483,7 +490,16 @@ export function RequestFormPage() {
           )}
         </div>
       ) : (
-        <form onSubmit={submit} className="request-form">
+        <form
+          onSubmit={submit}
+          className="request-form"
+          onPaste={attachments.paste}
+          onDrop={attachments.drop}
+          onDragOver={(event) => {
+            if (event.dataTransfer.types.includes("Files"))
+              event.preventDefault();
+          }}
+        >
           <fieldset className="request-type-options" disabled={busy}>
             <legend>{m.requestType}</legend>
             {(["general", "line-update"] as const).map((value) => (
@@ -772,19 +788,20 @@ export function RequestFormPage() {
                 </label>
               </>
             )}
+            <AttachmentComposer state={attachments} />
             <Notice>{m.publicNotice}</Notice>
             <Turnstile key={challengeVersion} onVerify={setChallengeToken} />
             {error === "INVALID_COORDINATE" ? (
               <Notice tone="error">{m.coordinateError}</Notice>
             ) : (
-              <ErrorNotice error={error} />
+              <AttachmentErrorNotice error={error} />
             )}
             <div className="form-actions">
               <span className="draft-note">{m.draftNotice}</span>
               <button
                 className="button button-primary"
                 type="submit"
-                disabled={busy || !challengeToken}
+                disabled={busy || !challengeToken || attachments.blocked}
               >
                 {busy ? m.submitting : m.submit}
                 <ArrowRight size={16} />
@@ -834,15 +851,25 @@ export function CommentForm({
       setDone(false);
     }
   }, [replyTo?.id, done, receipt, clearAttempt]);
+  const attachments = useAttachmentDraft(`comment-${issueNumber}`);
   const gameName = auth.user?.name ?? draft.gameName;
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || receipt || auth.loading || !ready || !attemptReady) return;
+    if (
+      busy ||
+      receipt ||
+      auth.loading ||
+      !ready ||
+      !attemptReady ||
+      attachments.blocked
+    )
+      return;
     setError(null);
     const mentions = (draft.mentions ?? []).filter(
       (item) => item.end <= draft.comment.length,
     );
     const parsed = commentSchema.safeParse({
+      ...attachments.payload,
       comment: draft.comment,
       ...(mentions.length ? { mentions } : {}),
       ...(replyTo ? { replyToCommentId: replyTo.id } : {}),
@@ -920,6 +947,7 @@ export function CommentForm({
             receipt={receipt}
             onSuccess={() => {
               clearDraft();
+              attachments.clear();
               setDone(true);
               onSuccess();
             }}
@@ -941,7 +969,15 @@ export function CommentForm({
           )}
         </>
       ) : (
-        <form onSubmit={submit}>
+        <form
+          onSubmit={submit}
+          onPaste={attachments.paste}
+          onDrop={attachments.drop}
+          onDragOver={(event) => {
+            if (event.dataTransfer.types.includes("Files"))
+              event.preventDefault();
+          }}
+        >
           <fieldset disabled={busy || !ready || !attemptReady || auth.loading}>
             <Field
               label={m.gameName}
@@ -974,6 +1010,7 @@ export function CommentForm({
                 setDraft((current) => ({ ...current, comment, mentions }))
               }
             />
+            <AttachmentComposer state={attachments} />
             <p className="field-hint">
               {auth.user ? m.accountCommentNotice : m.publicNotice}
             </p>
@@ -982,13 +1019,13 @@ export function CommentForm({
               key={challengeVersion}
               onVerify={setChallengeToken}
             />
-            <ErrorNotice error={error} />
+            <AttachmentErrorNotice error={error} />
             <div className="form-actions">
               <span className="draft-note">{m.draftNotice}</span>
               <button
                 type="submit"
                 className="button button-primary"
-                disabled={!challengeToken || busy}
+                disabled={!challengeToken || busy || attachments.blocked}
               >
                 {busy ? m.submitting : m.postComment}
                 <ArrowRight size={16} />

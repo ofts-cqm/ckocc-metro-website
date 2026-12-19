@@ -96,3 +96,54 @@ test("only explicit selected issues create raw closing directives in a PR", () =
   assert.ok(!body.includes("Closes #999"));
   assert.ok(!body.includes("Fixes #99"));
 });
+
+test("server-owned images preserve order and escape captions in requests and replies", () => {
+  const images = ["2", "1"].map((id) => ({
+    id,
+    caption: "@admin ![bad](https://bad.invalid)",
+    imageUrl: `https://images.public.blob.vercel-storage.com/attachments/${id}.png`,
+    previewUrl: `https://images.public.blob.vercel-storage.com/attachments/${id}-preview.webp`,
+    width: 1920,
+    height: 1080,
+  }));
+  const payload = {
+    kind: "general" as const,
+    gameName: "Player",
+    locale: "en-US" as const,
+    comment: "Text stays required",
+    attachments: images.map(({ id, caption }) => ({ id, caption })),
+  };
+  for (const body of [
+    requestTemplate(payload, id, images).body,
+    commentTemplate(
+      payload,
+      id,
+      true,
+      "https://github.com/test/map/issues/1",
+      images,
+    ),
+  ]) {
+    assert.ok(body.indexOf("Image 2") < body.indexOf("Image 1"));
+    assert.match(body, /\[!\[Image 2\]\(https:/);
+    assert.ok(body.includes("&#64;admin"));
+    assert.ok(!body.includes("![bad]"));
+    assert.ok(body.endsWith(`<!-- metro-operation:${id} -->`));
+  }
+});
+
+test("empty attachment metadata keeps historical text templates byte compatible", () => {
+  const payload = {
+    kind: "general" as const,
+    gameName: "Player",
+    locale: "en-US" as const,
+    comment: "Hello",
+  };
+  assert.equal(
+    requestTemplate(payload, id, []).body,
+    `## General thought\n\nSubmitted in-game name (unverified): Player\n\nLocale: en-US\n\nHello\n\n<!-- metro-operation:${id} -->`,
+  );
+  assert.equal(
+    commentTemplate(payload, id, false, undefined, []),
+    `Submitted in-game name (unverified): Player\n\nLocale: en-US\n\nHello\n\n<!-- metro-operation:${id} -->`,
+  );
+});
