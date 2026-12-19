@@ -30,6 +30,8 @@ export interface AttachmentRow {
   image_url: string | null;
   preview_url: string | null;
   publication_intent: boolean;
+  image_write_intent: boolean;
+  preview_write_intent: boolean;
   publication_unknown: boolean;
   expires_at: Date;
   upload_until: Date | null;

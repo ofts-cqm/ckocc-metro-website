@@ -188,80 +188,109 @@ export async function handleAttachmentUpload(
     },
   });
 }
+async function publishObject(
+  id: string,
+  kind: "image" | "preview",
+  data: Buffer,
+  contentType: string,
+) {
+  // Each object gets its own durable intent before its external write. Only the
+  // worker that claimed this first attempt may put without a prior checkpoint.
+  const intent = `${kind}_write_intent`;
+  const url = `${kind}_url` as const;
+  const claim = await query(
+    `UPDATE metro_attachments SET ${intent}=true,publication_unknown=true
+     WHERE id=$1 AND status='publishing' AND ${intent}=false RETURNING id`,
+    [id],
+  );
+  return transaction(async (client) => {
+    const result = await client.query<AttachmentRow>(
+      "SELECT * FROM metro_attachments WHERE id=$1 FOR UPDATE",
+      [id],
+    );
+    const row = result.rows[0];
+    if (row.status === "removed" || row.status === "deleted") return;
+    if (row[url]) return;
+    if (row.status !== "publishing" || !row.owner_id)
+      throw new AppError(
+        "attachment_not_ready",
+        "This image cannot be published. Review the operation.",
+        409,
+      );
+    const active = await client.query(
+      "SELECT 1 FROM metro_profiles WHERE user_id=$1 AND active FOR SHARE",
+      [row.owner_id],
+    );
+    if (!active.rowCount)
+      throw new AppError(
+        "unauthorized",
+        "This account is no longer active.",
+        401,
+      );
+    const path = paths(row)[kind];
+    let object;
+    if (claim.rowCount) {
+      object = await put(path, data, {
+        access: "public",
+        token: token(true),
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        contentType,
+        cacheControlMaxAge: 60,
+      });
+    } else {
+      try {
+        object = await head(path, { token: token(true) });
+      } catch (error) {
+        if (!(error instanceof BlobNotFoundError)) throw error;
+        // An absent head cannot exclude an earlier request still completing.
+        // Preserve that uncertainty; never replay an unconfirmed write.
+        throw new AppError(
+          "attachment_outcome_unknown",
+          "An earlier image publication has an uncertain outcome. An operator must reconcile storage before retrying.",
+          409,
+        );
+      }
+    }
+    await client.query(
+      `UPDATE metro_attachments SET ${url}=$2,
+       publication_unknown=(CASE WHEN $3='image' THEN preview_write_intent AND preview_url IS NULL
+         ELSE image_write_intent AND image_url IS NULL END) WHERE id=$1`,
+      [id, object.url, kind],
+    );
+  });
+}
 async function publishOne(id: string) {
-  // Commit write intent first, so a process exit cannot make an uncertain write invisible.
   await query(
     "UPDATE metro_attachments SET publication_intent=true,status='publishing' WHERE id=$1 AND status='ready'",
     [id],
   );
-  try {
-    return await transaction(async (client) => {
-      const result = await client.query<AttachmentRow>(
-        "SELECT * FROM metro_attachments WHERE id=$1 FOR UPDATE",
-        [id],
-      );
-      const row = result.rows[0];
-      if (
-        row.status === "published" ||
-        row.status === "removed" ||
-        row.status === "deleted"
-      )
-        return row.image_url && row.preview_url ? publishedMetadata(row) : null;
-      if (row.status !== "publishing" || !row.owner_id)
-        throw new AppError(
-          "attachment_not_ready",
-          "This image cannot be published. Review the operation.",
-          409,
-        );
-      const active = await client.query(
-        "SELECT 1 FROM metro_profiles WHERE user_id=$1 AND active FOR SHARE",
-        [row.owner_id],
-      );
-      if (!active.rowCount)
-        throw new AppError(
-          "unauthorized",
-          "This account is no longer active.",
-          401,
-        );
-      const bytes = await readAttachment(row),
-        validated = await validateAttachment(bytes, row.policy),
-        p = paths(row);
-      async function ensure(path: string, data: Buffer, contentType: string) {
-        try {
-          return await head(path, { token: token(true) });
-        } catch (error) {
-          if (!(error instanceof BlobNotFoundError)) throw error;
-          if (row.publication_unknown)
-            throw new AppError(
-              "attachment_outcome_unknown",
-              "An earlier image publication has an uncertain outcome. An operator must reconcile storage before retrying.",
-              409,
-            );
-          return put(path, data, {
-            access: "public",
-            token: token(true),
-            addRandomSuffix: false,
-            allowOverwrite: false,
-            contentType,
-            cacheControlMaxAge: 60,
-          });
-        }
-      }
-      const image = await ensure(p.image, bytes, validated.contentType),
-        preview = await ensure(p.preview, validated.preview, "image/webp");
-      const updated = await client.query<AttachmentRow>(
-        "UPDATE metro_attachments SET status='published',image_url=$2,preview_url=$3,publication_unknown=false WHERE id=$1 RETURNING *",
-        [id, image.url, preview.url],
-      );
-      return publishedMetadata(updated.rows[0]);
-    });
-  } catch (error) {
-    await query(
-      "UPDATE metro_attachments SET publication_unknown=true WHERE id=$1 AND status='publishing'",
-      [id],
+  const row = await attachmentRecord(id);
+  if (["published", "removed", "deleted"].includes(row.status))
+    return row.image_url && row.preview_url ? publishedMetadata(row) : null;
+  if (row.status !== "publishing" || !row.owner_id)
+    throw new AppError(
+      "attachment_not_ready",
+      "This image cannot be published. Review the operation.",
+      409,
     );
-    throw error;
-  }
+  await getActiveUser(row.owner_id);
+  // Read/decode failures happen before any object write intent. Recovery uses
+  // the admitted policy, even when current limits have since been lowered.
+  const bytes = await readAttachment(row);
+  const validated = await validateAttachment(bytes, row.policy);
+  await publishObject(id, "image", bytes, validated.contentType);
+  await publishObject(id, "preview", validated.preview, "image/webp");
+  const result = await query<AttachmentRow>(
+    `UPDATE metro_attachments SET status='published',publication_unknown=false
+     WHERE id=$1 AND status='publishing' AND image_url IS NOT NULL AND preview_url IS NOT NULL RETURNING *`,
+    [id],
+  );
+  const completed = result.rows[0] ?? (await attachmentRecord(id));
+  // Keep previously published metadata stable for GitHub attribution after removal.
+  return completed.image_url && completed.preview_url
+    ? publishedMetadata(completed)
+    : null;
 }
 export async function publishDiscussionAttachments(op: {
   id: string;
