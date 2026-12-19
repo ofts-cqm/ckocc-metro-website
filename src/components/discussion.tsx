@@ -6,6 +6,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArrowLeft, LockKeyhole, MessageCircle, UserRound } from "lucide-react";
 import type { IssueComment, IssueDetail } from "@/lib/contracts";
+import { AttachmentGallery } from "./discussion-attachments";
 import { CommentForm, lineTypeKey } from "./public-forms";
 import {
   EmptyState,
@@ -246,6 +247,10 @@ export function IssuePage({ number }: { number: number }) {
           </div>
           <article className="form-panel request-detail">
             <RequestContent issue={issue} />
+            <AttachmentGallery
+              images={issue.attachments}
+              onRemoved={issueResult.refresh}
+            />
             <div className="original-link">
               <ExternalAnchor href={issue.url}>{m.github}</ExternalAnchor>
             </div>
@@ -319,6 +324,10 @@ export function IssuePage({ number }: { number: number }) {
                         </a>
                       )}
                       <SafeMarkdown>{comment.body}</SafeMarkdown>
+                      <AttachmentGallery
+                        images={comment.attachments}
+                        onRemoved={commentsResult.refresh}
+                      />
                       {issue.state === "open" && !issue.locked && (
                         <button
                           type="button"

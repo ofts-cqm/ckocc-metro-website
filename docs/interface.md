@@ -62,6 +62,16 @@ Support `en-US` (`/en-us`), `zh-CN` (`/zh-cn`), and `zh-HK` (`/zh-hk`) across pu
 
 Use complete stable-key catalogs, localized dates/counts/document language, accessible controls, and Hong Kong wording. Preserve drafts, station order, edit sessions, staged references, and submitted text across locale changes. Missing English station names fall back to Chinese; the map image retains its embedded labels. GitHub templates use consistent English structure with original content and submission locale. Show safe stable error codes, not raw provider messages.
 
+### Discussion image interface
+
+Signed-in subscribers, collaborators and administrators use the same image composer on general requests, line requests and replies. Selection, file drop and clipboard paste use runtime server limits. Captions, ordered completed references and upload states are saved separately from text, under account-scoped session keys, so locale changes and failed submissions retain completed work without storing image binaries. On restoration, references are checked against the server before submission becomes available; unfinished or expired images must be reselected or explicitly removed. Configuration failures affect image intake while text-only participation remains available.
+
+The website displays only attachment metadata returned through trusted discussion reads. Ordinary Markdown images remain suppressed, preserving the existing restriction on external image sources. Small previews open full-resolution images in a native dialog; Escape and focus restoration follow browser dialog behavior, and a separate original-size link supports zooming into station labels. Administrators can remove published images, with the existing localized fresh-authentication flow when needed. User-facing attachment errors and guidance have English, Simplified Chinese and Hong Kong Traditional Chinese copy.
+
+Sources: [composer and viewer](../src/components/discussion-attachments.tsx), [attachment messages](../src/lib/attachment-messages.ts), and [discussion attachment behavior](discussion-attachments.md). This shared composer exists to keep the three posting surfaces consistent while preserving their existing text, station and mention handling.
+
+**2026-12-18 local evidence:** Typecheck passed. Seven existing discussion browser checks passed after their signed-in API fixture added runtime configuration. Three focused attachment browser checks passed: completed-reference/caption restoration with alternate runtime limits and a failed submission; expired-reference blocking and explicit removal preserving text; full-resolution viewer opening, Escape close and focus restoration. These checks intercept API calls and use repository gallery images. Comprehensive selection/drop/paste, all-locale mobile visual inspection and live provider acceptance remain separate acceptance work.
+
 ### Recorded implementation and deployment history
 
 **Implemented and deployed.** Desktop/touch/keyboard map controls, paginated request/discussion/update views, validation/progress states, and account/admin/settings pages are present.
