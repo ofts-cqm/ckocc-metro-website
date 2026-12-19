@@ -276,6 +276,7 @@ export function useAttachmentDraft(scope: string) {
         if (item.id && item.problem !== "expired")
           await api(`/api/attachments/${item.id}`, { method: "DELETE" });
         files.current.delete(item.key);
+        setMessage(null);
         setDraft((previous) => ({
           ...previous,
           images: previous.images.filter((image) => image.key !== item.key),
@@ -298,13 +299,14 @@ export function useAttachmentDraft(scope: string) {
           body: JSON.stringify({ id: item.id }),
         })
           .then((result) => {
-            if (result.status === "ready")
+            if (result.status === "ready") {
+              setError(null);
               patch(item.key, {
                 status: "ready",
                 previewUrl: result.previewUrl,
                 problem: undefined,
               });
-            else patch(item.key, { problem: "interrupted" });
+            } else patch(item.key, { problem: "interrupted" });
           })
           .catch((e) => {
             setError(e);
@@ -438,6 +440,7 @@ export function AttachmentGallery({
   const auth = useAuth();
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<PublishedImage | null>(null);
+  const [originalSize, setOriginalSize] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -467,6 +470,7 @@ export function AttachmentGallery({
                 aria-label={`${m.enlarge}${item.caption ? `: ${item.caption}` : ""}`}
                 onClick={() => {
                   setSelected(item);
+                  setOriginalSize(false);
                   dialog.current?.showModal();
                 }}
               >
@@ -495,19 +499,21 @@ export function AttachmentGallery({
       <AttachmentErrorNotice error={error} />
       <dialog
         ref={dialog}
+        aria-label={m.title}
         className={styles.dialog}
         onClick={(event) => {
           if (event.target === event.currentTarget) dialog.current?.close();
         }}
       >
         <div className={styles.toolbar}>
-          <a
-            href={selected?.imageUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            className="button button-secondary"
+            aria-pressed={originalSize}
+            onClick={() => setOriginalSize((value) => !value)}
           >
-            {m.zoom}
-          </a>
+            {originalSize ? m.fit : m.zoom}
+          </button>
           <button
             type="button"
             className="button button-secondary"
@@ -518,12 +524,17 @@ export function AttachmentGallery({
         </div>
         {selected && (
           <>
-            <div className={styles.fullImage}>
+            <div className={styles.fullImage} tabIndex={0} aria-label={m.title}>
               <img
                 src={selected.imageUrl}
                 alt={selected.caption || m.title}
                 width={selected.width}
                 height={selected.height}
+                style={
+                  originalSize
+                    ? { width: selected.width, maxWidth: "none" }
+                    : undefined
+                }
               />
             </div>
             {selected.caption && <p>{selected.caption}</p>}
