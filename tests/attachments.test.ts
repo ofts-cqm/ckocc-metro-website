@@ -37,6 +37,9 @@ test("attachment configuration defaults, runtime changes, units, and invalid set
     process.env.ATTACHMENTS_MAX_IMAGES_PER_POST = "1";
     process.env.ATTACHMENTS_MAX_IMAGE_MIB = "9007199254740991";
     assert.throws(attachmentLimits, code("attachment_configuration"));
+    // Unit conversion alone is safe here, but staging + original + preview is not.
+    process.env.ATTACHMENTS_MAX_IMAGE_MIB = "4294967295";
+    assert.throws(attachmentLimits, code("attachment_configuration"));
     assert.deepEqual(attachmentBudgets(), {
       dailyBytes: 50 * 1048576,
       storageBytes: 256 * 1048576,
@@ -47,6 +50,19 @@ test("attachment configuration defaults, runtime changes, units, and invalid set
       dailyBytes: 50 * 1048576,
       storageBytes: 100 * 1048576,
     });
+    for (const key of keys.slice(3)) {
+      for (const invalid of [
+        "0",
+        "-1",
+        "1.5",
+        "Infinity",
+        "9007199254740991",
+      ]) {
+        process.env[key] = invalid;
+        assert.throws(attachmentBudgets, code("attachment_configuration"));
+      }
+      delete process.env[key];
+    }
   } finally {
     keys.forEach((k, i) => {
       if (old[i] === undefined) delete process.env[k];
@@ -128,5 +144,22 @@ test("byte and decoded-pixel boundaries are enforced by server decoder", async (
   await assert.rejects(
     validateAttachment(bytes.subarray(0, bytes.length - 20), policy),
     (e) => e instanceof AppError,
+  );
+});
+
+test("animated WebP is rejected using decoded frame count", async () => {
+  const pixels = Buffer.concat([
+    Buffer.alloc(10 * 10 * 3, 0),
+    Buffer.alloc(10 * 10 * 3, 255),
+  ]);
+  const bytes = await sharp(pixels, {
+    raw: { width: 10, height: 20, channels: 3, pageHeight: 10 },
+  })
+    .webp({ delay: [100, 100], loop: 0 })
+    .toBuffer();
+  assert.equal((await sharp(bytes, { animated: true }).metadata()).pages, 2);
+  await assert.rejects(
+    validateAttachment(bytes, policy),
+    code("attachment_format"),
   );
 });

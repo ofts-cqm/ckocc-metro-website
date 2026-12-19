@@ -29,9 +29,16 @@ function mib(name: string, fallback?: number) {
   return bytes;
 }
 export function attachmentLimits(): AttachmentLimits {
+  const maxBytes = mib("ATTACHMENTS_MAX_IMAGE_MIB", 10);
+  if (!Number.isSafeInteger(maxBytes * 2 + 2 * MIB))
+    throw new AppError(
+      "attachment_configuration",
+      "Image uploads are unavailable: ATTACHMENTS_MAX_IMAGE_MIB is too large for storage accounting. Contact the operator.",
+      503,
+    );
   return {
     maxImages: positive("ATTACHMENTS_MAX_IMAGES_PER_POST", 5),
-    maxBytes: mib("ATTACHMENTS_MAX_IMAGE_MIB", 10),
+    maxBytes,
     maxPixels: positive("ATTACHMENTS_MAX_IMAGE_PIXELS", 32_000_000),
   };
 }
