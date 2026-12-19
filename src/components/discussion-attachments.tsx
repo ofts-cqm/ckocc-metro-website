@@ -444,12 +444,18 @@ export function AttachmentGallery({
   const [error, setError] = useState<unknown>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
+  const [cleanupPending, setCleanupPending] = useState(false);
   const visible = images?.filter((item) => !hidden.includes(item.id)) ?? [];
   async function remove(item: PublishedImage) {
     if (!window.confirm(m.confirmRemove)) return;
     setRemoving(item.id);
     try {
-      await api(`/api/attachments/${item.id}`, { method: "DELETE" });
+      const result = await api<{ cleanupPending?: boolean }>(
+        `/api/attachments/${item.id}`,
+        { method: "DELETE" },
+      );
+      setError(null);
+      setCleanupPending(result.cleanupPending === true);
       setHidden((previous) => [...previous, item.id]);
       onRemoved?.();
     } catch (e) {
@@ -497,6 +503,7 @@ export function AttachmentGallery({
         </div>
       )}
       <AttachmentErrorNotice error={error} />
+      {cleanupPending && <Notice>{m.cleanupPending}</Notice>}
       <dialog
         ref={dialog}
         aria-label={m.title}

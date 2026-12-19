@@ -45,6 +45,8 @@ const en = {
   removePublished: "Remove published image",
   confirmRemove: "Remove this image from the discussion and its public links?",
   removed: "Image removed.",
+  cleanupPending:
+    "The image is hidden here. Public image deletion is still being checked. You do not need to upload it again.",
   checking: "Checking saved images…",
 };
 type Messages = typeof en;
@@ -87,6 +89,8 @@ const cn: Messages = {
   removePublished: "移除已发布图片",
   confirmRemove: "从讨论及公开链接中移除此图片？",
   removed: "图片已移除。",
+  cleanupPending:
+    "图片已在此隐藏，公开图片的删除结果仍在确认中。无需重新上传。",
   checking: "正在检查已保存的图片…",
 };
 const tw: Messages = {
@@ -128,6 +132,8 @@ const tw: Messages = {
   removePublished: "移除已發布圖片",
   confirmRemove: "從討論及公開連結中移除此圖片？",
   removed: "圖片已移除。",
+  cleanupPending:
+    "圖片已在此隱藏，公開圖片的刪除結果仍在確認中。無需重新上載。",
   checking: "正在檢查已儲存的圖片…",
 };
 export function attachmentMessages(locale: Locale): Messages {

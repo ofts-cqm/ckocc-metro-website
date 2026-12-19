@@ -561,49 +561,56 @@ test("reply image and selected mention survive locale change and failed submissi
   ).toHaveValue("Reply diagram");
 });
 
-test("administrator removal retains image through fresh-auth rejection then hides it on success", async ({
-  page,
-}) => {
-  await setup(page);
-  let fresh = false;
-  await page.route("**/api/auth/session", (route) =>
-    route.fulfill({
-      json: {
-        user: {
-          id: "admin",
-          name: "Administrator",
-          email: "admin@example.invalid",
-          role: "admin",
+for (const locale of ["en-us", "zh-cn", "zh-hk"] as const) {
+  test(`${locale} administrator removal retains image through fresh-auth rejection then hides it on success`, async ({
+    page,
+  }) => {
+    await setup(page);
+    const m = attachmentMessages(locale);
+    let fresh = false;
+    await page.route("**/api/auth/session", (route) =>
+      route.fulfill({
+        json: {
+          user: {
+            id: "admin",
+            name: "Administrator",
+            email: "admin@example.invalid",
+            role: "admin",
+          },
         },
-      },
-    }),
-  );
-  await page.route("**/api/attachments/1", (route) =>
-    route.fulfill(
-      fresh
-        ? { json: { removed: true } }
-        : { status: 403, json: { error: { code: "fresh_auth_required" } } },
-    ),
-  );
-  page.on("dialog", (dialog) => dialog.accept());
-  await page.goto("/en-us/issues/42");
-  await page.getByRole("button", { name: "Remove published image" }).click();
-  await expect(
-    page.getByRole("link", { name: catalogs["en-us"].signInAgain }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", {
-      name: "Open full-resolution image: Platform signs",
-    }),
-  ).toBeVisible();
-  fresh = true;
-  await page.getByRole("button", { name: "Remove published image" }).click();
-  await expect(
-    page.getByRole("button", {
-      name: "Open full-resolution image: Platform signs",
-    }),
-  ).toHaveCount(0);
-});
+      }),
+    );
+    await page.route("**/api/attachments/1", (route) =>
+      route.fulfill(
+        fresh
+          ? { json: { removed: true, cleanupPending: true } }
+          : { status: 403, json: { error: { code: "fresh_auth_required" } } },
+      ),
+    );
+    page.on("dialog", (dialog) => dialog.accept());
+    await page.goto(`/${locale}/issues/42`);
+    await page.getByRole("button", { name: m.removePublished }).click();
+    await expect(
+      page.getByRole("link", { name: catalogs[locale].signInAgain }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", {
+        name: `${m.enlarge}: Platform signs`,
+      }),
+    ).toBeVisible();
+    fresh = true;
+    await page.getByRole("button", { name: m.removePublished }).click();
+    await expect(
+      page.getByRole("button", {
+        name: `${m.enlarge}: Platform signs`,
+      }),
+    ).toHaveCount(0);
+    await expect(page.getByText(m.cleanupPending)).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: catalogs[locale].signInAgain }),
+    ).toHaveCount(0);
+  });
+}
 
 test("dense station labels can be viewed at native resolution on mobile", async ({
   page,
