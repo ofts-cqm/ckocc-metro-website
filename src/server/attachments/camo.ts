@@ -9,7 +9,7 @@ export async function discoverCamoUrls(urls: string[]): Promise<string[]> {
     mode: "gfm",
     context: key,
   });
-  const matches = [...response.data.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)];
+  const matches = [...response.data.matchAll(/<img\b[^>]*\ssrc="([^"]+)"/g)];
   const proxies = matches.map((match) => match[1].replaceAll("&amp;", "&"));
   if (
     proxies.length !== urls.length ||

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { before, mock, test } from "node:test";
 let rendered =
-  '<img src="https://camo.githubusercontent.com/one"><img src="https://camo.githubusercontent.com/two">';
+  '<img src="https://camo.githubusercontent.com/one" data-canonical-src="https://blob/image"><img src="https://camo.githubusercontent.com/two">';
 let text = "";
 mock.module("../src/server/github/client.ts", {
   namedExports: {

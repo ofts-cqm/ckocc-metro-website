@@ -23,6 +23,52 @@ const pool = new Pool({
 });
 const objects = new Map<string, Buffer>();
 const puts: string[] = [];
+let originServing = false;
+let proxyServing = false;
+let purgeLost = false;
+let discovers = 0;
+let purges = 0;
+mock.module("../src/server/github/client.ts", {
+  namedExports: {
+    repositoryConfig: () => ({ key: "test/map" }),
+    github: async () => ({
+      rest: {
+        markdown: {
+          render: async ({ text }: { text: string }) => {
+            discovers++;
+            return {
+              data: text
+                .split("\n")
+                .map(
+                  (_, i) =>
+                    `<img src="https://camo.githubusercontent.com/test-${i}">`,
+                )
+                .join(""),
+            };
+          },
+        },
+      },
+    }),
+  },
+});
+mock.method(
+  globalThis,
+  "fetch",
+  async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).startsWith("https://attachment.invalid/"))
+      return new Response(null, { status: originServing ? 200 : 404 });
+    if (init?.method === "PURGE") {
+      purges++;
+      proxyServing = false;
+      if (purgeLost) {
+        purgeLost = false;
+        throw new Error("Injected lost purge response");
+      }
+      return new Response(null, { status: 200 });
+    }
+    return new Response(null, { status: proxyServing ? 200 : 404 });
+  },
+);
 let readFailure = false;
 let headFailure = false;
 let putFailure: "none" | "before" | "after" = "none";
@@ -143,6 +189,11 @@ async function main() {
   async function fixture() {
     await query("DELETE FROM metro_attachments");
     objects.clear();
+    originServing = false;
+    proxyServing = false;
+    purgeLost = false;
+    discovers = 0;
+    purges = 0;
     puts.length = 0;
     readFailure = false;
     headFailure = false;
@@ -172,6 +223,7 @@ async function main() {
     for (const name of [
       "008_discussion_attachments.sql",
       "009_attachment_publication_checkpoints.sql",
+      "010_attachment_camo_cleanup.sql",
     ])
       await query(await readFile(`migrations/${name}`, "utf8"));
     await check(
@@ -326,6 +378,40 @@ async function main() {
         );
         assert.equal(await deleteRemovedAttachment(id), true);
         assert.equal((await attachmentRecord(id)).charged_bytes, "0");
+      },
+    );
+    await check(
+      "moderation waits for CDN, checkpoints proxies, reconciles unknown purge, and retains accounting",
+      async () => {
+        const id = await fixture();
+        const metadata = await publishDiscussionAttachments(op);
+        originServing = true;
+        proxyServing = true;
+        assert.equal(await removeAttachment(id), false);
+        assert.equal(discovers, 0);
+        assert.equal(purges, 0);
+        assert.equal((await attachmentRecord(id)).status, "removed");
+        assert.ok(Number((await attachmentRecord(id)).charged_bytes) > 0);
+        originServing = false;
+        purgeLost = true;
+        await assert.rejects(deleteRemovedAttachment(id), /lost purge/);
+        assert.equal(discovers, 1);
+        assert.equal(purges, 1);
+        assert.equal((await attachmentRecord(id)).status, "removed");
+        assert.ok(
+          (
+            await query(
+              "SELECT github_camo_urls FROM metro_attachments WHERE id=$1",
+              [id],
+            )
+          ).rows[0].github_camo_urls.length,
+        );
+        assert.equal(await deleteRemovedAttachment(id), true);
+        assert.equal(discovers, 1);
+        assert.equal(purges, 1);
+        assert.equal((await attachmentRecord(id)).charged_bytes, "0");
+        assert.deepEqual(await publishDiscussionAttachments(op), metadata);
+        assert.equal(puts.length, 2);
       },
     );
     console.log(

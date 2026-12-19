@@ -74,6 +74,13 @@ mock.module("../src/server/security/index.ts", {
 const objects = new Map<string, Buffer>();
 let deletion: "confirmed" | "retained" | "uncertain" = "confirmed";
 class MissingBlob extends Error {}
+mock.module("../src/server/attachments/camo.ts", {
+  namedExports: {
+    originsUnavailable: async () => true,
+    discoverCamoUrls: async () => [],
+    purgeCamoUrls: async () => true,
+  },
+});
 mock.module("@vercel/blob", {
   namedExports: {
     BlobNotFoundError: MissingBlob,
@@ -242,6 +249,7 @@ async function main() {
     for (const migration of [
       "008_discussion_attachments.sql",
       "009_attachment_publication_checkpoints.sql",
+      "010_attachment_camo_cleanup.sql",
     ])
       await query(await readFile(`migrations/${migration}`, "utf8"));
     await check(
