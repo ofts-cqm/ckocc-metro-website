@@ -8,16 +8,16 @@ See the [documentation index](index.md) and [operator procedures](../DEPLOYMENT_
 
 ## Source comparison
 
-| Source                                                                        | What it establishes                                                |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| [src/lib/schemas.ts](../src/lib/schemas.ts)                                   | Strict general/line/comment payloads and text bounds.              |
-| [src/components/public-forms.tsx](../src/components/public-forms.tsx)         | Request/reply forms, mentions and draft preservation.              |
-| [src/components/discussion.tsx](../src/components/discussion.tsx)             | Structured request display, trusted attachment gallery, and image-suppressing ordinary Markdown.         |
-| [src/server/github/templates.ts](../src/server/github/templates.ts)           | Escaped GitHub text and operation markers.                         |
-| [src/server/github/issues.ts](../src/server/github/issues.ts)                 | Eligible discussions and stored-operation/template correspondence. |
-| [src/server/operations/discussion.ts](../src/server/operations/discussion.ts) | Queued issue/comment writes and uncertain-response lookup.         |
-| [tests/request-access.test.ts](../tests/request-access.test.ts)               | Issue eligibility regression cases.                                |
-| [tests/comment-mentions.test.ts](../tests/comment-mentions.test.ts)           | Mention/reply regression cases.                                    |
+| Source                                                                        | What it establishes                                                                              |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [src/lib/schemas.ts](../src/lib/schemas.ts)                                   | Strict general/line/comment payloads and text bounds.                                            |
+| [src/components/public-forms.tsx](../src/components/public-forms.tsx)         | Request/reply forms, mentions and draft preservation.                                            |
+| [src/components/discussion.tsx](../src/components/discussion.tsx)             | Structured request display, trusted attachment gallery, and image-suppressing ordinary Markdown. |
+| [src/server/github/templates.ts](../src/server/github/templates.ts)           | Escaped GitHub text and operation markers.                                                       |
+| [src/server/github/issues.ts](../src/server/github/issues.ts)                 | Eligible discussions and stored-operation/template correspondence.                               |
+| [src/server/operations/discussion.ts](../src/server/operations/discussion.ts) | Queued issue/comment writes and uncertain-response lookup.                                       |
+| [tests/request-access.test.ts](../tests/request-access.test.ts)               | Issue eligibility regression cases.                                                              |
+| [tests/comment-mentions.test.ts](../tests/comment-mentions.test.ts)           | Mention/reply regression cases.                                                                  |
 
 ## Requests and discussions
 
@@ -59,4 +59,4 @@ Unit coverage includes schemas, request eligibility/closing, reply target and me
 
 ### Attachment integration verification (2026-12-18)
 
-Local regression tests exercised guest rejection, active-role request references, historical text templates, ordered images and caption escaping, immutable attribution after image removal, account-deletion publication blockers, existing reply/mention behavior, and existing account/issue eligibility. These are local tests with mocked provider boundaries; provider, browser, and deployment acceptance are recorded separately in [discussion attachments](discussion-attachments.md). The [delivery spec](../specs/discussion-image-attachments.md) remains until required acceptance finishes.
+Local regression tests exercised guest rejection, active-role request references, historical text templates, ordered images and caption escaping, immutable attribution after image removal, account-deletion publication blockers, existing reply/mention behavior, and existing account/issue eligibility. These are local tests with mocked provider boundaries; provider, browser, and deployment acceptance are recorded separately in [discussion attachments](discussion-attachments.md).

@@ -8,18 +8,18 @@ See the [documentation index](index.md) and [operator procedures](../DEPLOYMENT_
 
 ## Source comparison
 
-| Source                                        | What it establishes                                                                     |
-| --------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [package.json](../package.json)               | Runtime dependencies and available checks.                                              |
-| [migrations](../migrations)                   | Seven additive migrations covering accounts, pipeline, email, subscribers and deletion. |
-| [scripts/migrate.ts](../scripts/migrate.ts)   | Direct-connection migration lock and separate email-only target.                        |
-| [scripts/local-db.ts](../scripts/local-db.ts) | Persistent local database and port 5433 default.                                        |
+| Source                                        | What it establishes                                                                                            |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [package.json](../package.json)               | Runtime dependencies and available checks.                                                                     |
+| [migrations](../migrations)                   | Ten additive migrations covering accounts, pipeline, email, subscribers, deletion, and discussion attachments. |
+| [scripts/migrate.ts](../scripts/migrate.ts)   | Direct-connection migration lock and separate email-only target.                                               |
+| [scripts/local-db.ts](../scripts/local-db.ts) | Persistent local database and port 5433 default.                                                               |
 
 ## Architecture and persistence
 
 ### Current behavior
 
-Next.js and TypeScript run on the Node.js runtime on Vercel. PostgreSQL stores Better Auth accounts/sessions, profiles, permissions, edit sessions, durable operations/outboxes, rate counters, publication metadata, and email state. Octokit accesses GitHub; Vercel Blob stores staged and published images; Vercel Workflows runs durable operations. Versions are pinned through `package-lock.json`.
+Next.js and TypeScript run on the Node.js runtime on Vercel. PostgreSQL stores Better Auth accounts/sessions, profiles, permissions, edit sessions, durable operations/outboxes, rate counters, publication metadata, discussion attachment ownership/accounting/checkpoints, and email state. Octokit accesses GitHub; Vercel Blob stores staged and published images; Vercel Workflows runs durable operations. Versions are pinned through `package-lock.json`.
 
 GitHub is authoritative for map history, issue/comment bodies, and PR status. PostgreSQL is authoritative for website accounts and workflow state. Keep website source and map data in separate repositories; map changes must not execute website code or receive application secrets. No mutable application state depends on a serverless filesystem or an in-memory counter.
 
@@ -34,7 +34,7 @@ flowchart LR
   A[Administrator review] --> W
   A --> G
   G -->|Signed webhook| W
-  J --> B[Public Blob approved images]
+  J --> B[Public Blob maps and discussion images]
   P --> B
   J --> E[Amazon SES]
   E --> N[SNS feedback]
@@ -51,16 +51,19 @@ flowchart LR
 | `006_map_subscriptions.sql`   | Map subscription consent, publication events and recipient job identity.                                    |
 | `007_account_deletion.sql`    | Detachable historical ownership and email evidence for permanent account deletion.                          |
 
+Discussion attachment migrations add `008_discussion_attachments.sql` (ownership, draft/readiness, accounting and lifecycle), `009_attachment_publication_checkpoints.sql` (separate original/preview write intent), and `010_attachment_camo_cleanup.sql` (persisted GitHub proxy URLs and repair of earlier deleted records). Each object needs its own checkpoint so recovery can distinguish a never-attempted preview from an uncertain original write. Durable removal remains charged until public Blob URLs and GitHub image proxies return 404; this prevents a completed database deletion from hiding cached publication. See [attachment lifecycle](discussion-attachments.md).
+
 Migrations record SHA-256 checksums and use a session advisory lock spanning transactions, requiring a direct database connection. Applied files are immutable. The email-only production command checks baseline 001/002 and all four checksums before applying only 003/004; it never falls back to the app database URL. Each migration commits separately, so a rerun resumes after the last successful one. HTTP requests never create schema.
 
-| Code area                                                                             | Responsibility                                                                    |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `src/app`, `src/components`, `src/lib/i18n`                                           | Routes, public/collaborator/admin interfaces, locale catalogs.                    |
-| `src/lib/contracts.ts`, `src/lib/schemas.ts`                                          | Shared types and authoritative input validation.                                  |
-| `src/server/auth`, `src/server/security`, `src/server/db`                             | Accounts, authorization, abuse controls, persistence.                             |
-| `src/server/github`, `src/server/maps`, `src/server/storage`, `src/server/operations` | GitHub integration, file validation, staging, idempotent operations, publication. |
-| `src/server/email`, `src/workflows`                                                   | Email delivery/feedback and durable workflow entry points.                        |
-| `migrations`, `scripts`, `tests`, `public/maps`                                       | Schema, operator/acceptance tools, tests, approved bootstrap map.                 |
+| Code area                                                                             | Responsibility                                                                                      |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/app`, `src/components`, `src/lib/i18n`                                           | Routes, public/collaborator/admin interfaces, locale catalogs.                                      |
+| `src/lib/contracts.ts`, `src/lib/schemas.ts`                                          | Shared types and authoritative input validation.                                                    |
+| `src/server/auth`, `src/server/security`, `src/server/db`                             | Accounts, authorization, abuse controls, persistence.                                               |
+| `src/server/github`, `src/server/maps`, `src/server/storage`, `src/server/operations` | GitHub integration, file validation, staging, idempotent operations, publication.                   |
+| `src/server/attachments`                                                              | Discussion image validation, independent quotas, private staging, publication and removal recovery. |
+| `src/server/email`, `src/workflows`                                                   | Email delivery/feedback and durable workflow entry points.                                          |
+| `migrations`, `scripts`, `tests`, `public/maps`                                       | Schema, operator/acceptance tools, tests, approved bootstrap map.                                   |
 
 ### Recorded implementation and deployment history
 

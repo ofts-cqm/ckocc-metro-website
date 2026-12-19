@@ -10,36 +10,38 @@ Use this guide to configure, operate, and test the website. The owner confirmed 
 | Vercel               | Node.js hosting, Blob integration, Workflows, and authenticated cron for the website and durable jobs. Check plan execution/memory/storage/transfer/scheduling allowances against real uploads. |
 | PostgreSQL           | Hosted production database with verified TLS; pooled app URL and direct migration URL. Use a separate development database.                                                                     |
 | GitHub               | Initialized data repository and narrowly scoped GitHub App installation for issues, map PRs, validation, and publication.                                                                       |
-| Vercel Blob          | Separate **private** upload staging and **public** approved-image stores.                                                                                                                       |
+| Vercel Blob          | Separate **private** upload staging and **public** map/discussion-image stores.                                                                                                                 |
 | Cloudflare Turnstile | Site/secret keys allowing the website hostname for protected public submissions.                                                                                                                |
 | Optional email       | Regional SES verified sender/domain, sending credentials, DNS access, and SNS Standard topic with HTTPS feedback subscription.                                                                  |
 
 Copy `.env.example` to `.env.local` for development without overwriting existing secret configuration. Fill uppercase runtime names; lowercase legacy values are not discovered, and a PEM file is not loaded automatically. Keep real values in ignored files or deployment secrets. Next.js loads local environment files; ordinary operator npm commands load `.env` then `.env.local`, while exported shell variables take precedence. The email-only production migration command instead loads `.env.prod-migrations`.
 
-| Environment variables                                                          | Set them for                                                                                                                                  |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_URL`, `BETTER_AUTH_URL`                                                   | The same exact website origin: `http://localhost:3000` locally, HTTPS in production. Use that URL in the browser so origin checks match.      |
-| `BETTER_AUTH_SECRET`, `ABUSE_HASH_SECRET`                                      | Independent random secrets of at least 32 characters for sessions and abuse digests.                                                          |
-| `DATABASE_URL`                                                                 | The environment's app database; use the provider's pooled connection where supported. Override with a direct URL for ordinary migrations.     |
-| `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY`            | Installed App authentication; supply the full PEM with actual newlines or escaped `\n`. No OAuth client secret is needed.                     |
-| `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_DEFAULT_BRANCH`, `GITHUB_BOT_LOGIN`     | Fixed data target and exact bot identity used to reconcile writes.                                                                            |
-| `GITHUB_WEBHOOK_SECRET`                                                        | Independent random secret matching the App webhook configuration.                                                                             |
-| `GITHUB_PERSONAL_ACCESS_TOKEN`                                                 | Optional App alternative; when set, it takes precedence. Set the expected login to its owner and manage expiry/rotation.                      |
-| `BLOB_READ_WRITE_TOKEN`, `PUBLISHED_BLOB_READ_WRITE_TOKEN`                     | Private staging token and separate public publication token, respectively.                                                                    |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `TURNSTILE_HOSTNAME` | Public widget, server verification, and expected hostname.                                                                                    |
-| `TRUST_PROXY=vercel`                                                           | Production IP verification; Vercel supplies `VERCEL=1`.                                                                                       |
-| `CRON_SECRET`                                                                  | Independent random bearer secret for `/api/internal/repair`.                                                                                  |
-| `WEBSITE_MERGES_ENABLED`                                                       | Defaults false; enable only after validating repository protections below.                                                                    |
-| `NEW_REQUESTS_PER_HOUR`, `NEW_REQUESTS_PER_DAY`                                | Defaults 3 and 10 per IP.                                                                                                                     |
-| `NEW_COMMENTS_PER_HOUR`, `NEW_COMMENTS_PER_DAY`                                | Defaults 10 and 30 per IP.                                                                                                                    |
-| `GUEST_MENTIONS_PER_DAY`                                                       | Defaults 3 selected accounts per guest IP/day.                                                                                                |
-| `DISABLE_RATE_LIMITS`                                                          | Temporary local/test bypass only; defaults false and cannot disable production limits.                                                        |
-| `AWS_REGION`, `SES_FROM_EMAIL`, `SES_FEEDBACK_TOPIC_ARN`                       | Optional email region, verified sender, and exact accepted feedback topic.                                                                    |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`              | Only when required by the AWS SDK credential chain; prefer role credentials. Include the session token for temporary environment credentials. |
-| `SES_REPLY_TO_EMAIL`                                                           | Optional monitored reply mailbox.                                                                                                             |
-| `EMAIL_NOTIFICATIONS_ENABLED`                                                  | Defaults false; enable sending after email configuration and delivery checks.                                                                 |
-| `EMAIL_NOTIFICATIONS_PER_DAY`                                                  | Defaults 5 notification emails/account/UTC day; positive integer.                                                                             |
-| `EMAIL_TOKEN_SECRET`                                                           | Optional independent 32+ character signing secret; otherwise uses the auth secret. Keep stable across instances.                              |
+| Environment variables                                                                          | Set them for                                                                                                                                  |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_URL`, `BETTER_AUTH_URL`                                                                   | The same exact website origin: `http://localhost:3000` locally, HTTPS in production. Use that URL in the browser so origin checks match.      |
+| `BETTER_AUTH_SECRET`, `ABUSE_HASH_SECRET`                                                      | Independent random secrets of at least 32 characters for sessions and abuse digests.                                                          |
+| `DATABASE_URL`                                                                                 | The environment's app database; use the provider's pooled connection where supported. Override with a direct URL for ordinary migrations.     |
+| `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY`                            | Installed App authentication; supply the full PEM with actual newlines or escaped `\n`. No OAuth client secret is needed.                     |
+| `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_DEFAULT_BRANCH`, `GITHUB_BOT_LOGIN`                     | Fixed data target and exact bot identity used to reconcile writes.                                                                            |
+| `GITHUB_WEBHOOK_SECRET`                                                                        | Independent random secret matching the App webhook configuration.                                                                             |
+| `GITHUB_PERSONAL_ACCESS_TOKEN`                                                                 | Optional App alternative; when set, it takes precedence. Set the expected login to its owner and manage expiry/rotation.                      |
+| `BLOB_READ_WRITE_TOKEN`, `PUBLISHED_BLOB_READ_WRITE_TOKEN`                                     | Private staging token and separate public publication token, respectively.                                                                    |
+| `ATTACHMENTS_MAX_IMAGES_PER_POST`, `ATTACHMENTS_MAX_IMAGE_MIB`, `ATTACHMENTS_MAX_IMAGE_PIXELS` | Defaults 5 images, 10 MiB/image (10,485,760 bytes), and 32,000,000 decoded pixels.                                                            |
+| `ATTACHMENTS_DAILY_ACCOUNT_MIB`, `ATTACHMENTS_STORAGE_BUDGET_MIB`                              | Defaults 50 MiB/account/UTC day and 256 MiB aggregate attachment storage/reservations.                                                        |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`, `TURNSTILE_HOSTNAME`                 | Public widget, server verification, and expected hostname.                                                                                    |
+| `TRUST_PROXY=vercel`                                                                           | Production IP verification; Vercel supplies `VERCEL=1`.                                                                                       |
+| `CRON_SECRET`                                                                                  | Independent random bearer secret for `/api/internal/repair`.                                                                                  |
+| `WEBSITE_MERGES_ENABLED`                                                                       | Defaults false; enable only after validating repository protections below.                                                                    |
+| `NEW_REQUESTS_PER_HOUR`, `NEW_REQUESTS_PER_DAY`                                                | Defaults 3 and 10 per IP.                                                                                                                     |
+| `NEW_COMMENTS_PER_HOUR`, `NEW_COMMENTS_PER_DAY`                                                | Defaults 10 and 30 per IP.                                                                                                                    |
+| `GUEST_MENTIONS_PER_DAY`                                                                       | Defaults 3 selected accounts per guest IP/day.                                                                                                |
+| `DISABLE_RATE_LIMITS`                                                                          | Temporary local/test bypass only; defaults false and cannot disable production limits.                                                        |
+| `AWS_REGION`, `SES_FROM_EMAIL`, `SES_FEEDBACK_TOPIC_ARN`                                       | Optional email region, verified sender, and exact accepted feedback topic.                                                                    |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`                              | Only when required by the AWS SDK credential chain; prefer role credentials. Include the session token for temporary environment credentials. |
+| `SES_REPLY_TO_EMAIL`                                                                           | Optional monitored reply mailbox.                                                                                                             |
+| `EMAIL_NOTIFICATIONS_ENABLED`                                                                  | Defaults false; enable sending after email configuration and delivery checks.                                                                 |
+| `EMAIL_NOTIFICATIONS_PER_DAY`                                                                  | Defaults 5 notification emails/account/UTC day; positive integer.                                                                             |
+| `EMAIL_TOKEN_SECRET`                                                                           | Optional independent 32+ character signing secret; otherwise uses the auth secret. Keep stable across instances.                              |
 
 Generate each independent secret with `openssl rand -hex 32`. Never expose server secrets with `NEXT_PUBLIC_`, commit them, or include them in screenshots/logs/issues. Restart local servers or redeploy after configuration changes. Preview/test resources must have their own database, repository, storage, challenge configuration, origins, and email topic/credentials; do not give previews production write credentials.
 
@@ -115,7 +117,7 @@ The first/last commands inspect prerequisites/checksums and pending migrations w
 
 ### Subscriber release preparation
 
-Use `npm run db:migrate -- --check`, then `npm run db:migrate`, then repeat the check with the intended environment's **direct** `DATABASE_URL` supplied securely. The full migration runner includes 005/006 and account-deletion migration 007; `db:migrate:email:prod` remains limited to 003/004 and does not prepare subscriber accounts. Confirm the target and back up account/workflow state before applying. Deploy the matching code only after the schema is ready.
+Use `npm run db:migrate -- --check`, then `npm run db:migrate`, then repeat the check with the intended environment's **direct** `DATABASE_URL` supplied securely. The full migration runner includes 005/006, account-deletion migration 007, and attachment migrations 008–010; `db:migrate:email:prod` remains limited to 003/004 and does not prepare subscriber accounts. Confirm the target and back up account/workflow state before applying. Deploy the matching code only after the schema is ready.
 
 With sending configured, verify **Subscribe to map updates** below the homepage map and on the login page in all three locales. Exercise explicit existing-email/protected-name errors, pending/failed/uncertain delivery states, confirmed provider acceptance, the emailed activation form, automatic login, subscription preferences, and admin role dropdown in an isolated environment. “Invitation sent” requires recorded provider acceptance; it does not establish inbox placement. Repeat requests must not resend submitted or uncertain invitations. Keep production writes separate from these checks. Existing collaborators/admins start with map mail disabled; subscriber activation enables it with consent. All notification categories share `EMAIL_NOTIFICATIONS_PER_DAY`; excess jobs are skipped without next-day replay.
 
@@ -177,6 +179,34 @@ node --env-file=.env.local --experimental-test-module-mocks --conditions=react-s
 ```
 
 This refuses remote/non-development connections and uses a temporary schema that is removed afterward. It verifies actual-size charging for ready uploads, maximum pending reservations, missing-size fallback, deleted exclusion, account/global limits, and concurrent reservations. No Blob objects are written or deleted. `storage_quota_exceeded` on `/api/uploads/reserve` is a byte quota, not a request rate limit; `DISABLE_RATE_LIMITS` does not bypass it. Expired retained uploads count until cleanup confirms deletion. Use normal administrator maintenance for cleanup; do not reset quota counters or erase failed/uncertain operation assets.
+
+### Discussion attachment setup and acceptance
+
+Apply migrations 008–010 with the ordinary migration runner and a direct database connection before deploying attachment code. Migration 008 creates attachment state/accounting; 009 tracks each public object write separately; 010 persists GitHub image-cache cleanup and returns previously deleted published images to repair. Use `npm run db:migrate -- --check`, `npm run db:migrate`, then repeat the check against the intended database. The email-only migration command does not apply these migrations.
+
+Attachment settings accept positive safe integers; missing values use the defaults above, while invalid or overflowing values return an actionable configuration error and block image intake. MiB means 1,048,576 bytes; pixel count is decoded width multiplied by height. Restart/redeploy after changes. The browser fetches effective server limits, so no `NEXT_PUBLIC_` attachment settings are needed. Lower limits apply to new uploads/submissions; already accepted work and published history retain their admitted policy.
+
+The [Vercel Blob pricing documentation](https://vercel.com/docs/vercel-blob/usage-and-pricing), checked 2026-12-18, includes 1 GB-month storage and 10 GB Blob transfer on Hobby. Storage measures monthly average use; this is not a separate allowance for every attachment. The 256 MiB attachment budget leaves headroom for existing maps and other shared-store objects, and 50 MiB/account/day permits five maximum-size images. Reservations include private/public copies and preview space. Monitor total provider storage, operations and transfer independently: attachment accounting does not meter other store contents. No plan purchase or upgrade is required by this implementation.
+
+Use loopback PostgreSQL and isolated schemas for quota/fault checks (no real Blob/GitHub writes):
+
+```sh
+node --env-file-if-exists=.env.local --experimental-test-module-mocks --conditions=react-server --import tsx scripts/test-attachment-quotas.ts
+node --env-file-if-exists=.env.local --experimental-test-module-mocks --conditions=react-server --import tsx scripts/test-attachment-recovery.ts
+npm run test:browser -- tests/browser/discussion-attachments.spec.ts
+```
+
+The PostgreSQL scripts create and remove their own schemas; `ATTACHMENT_TEST_DATABASE_URL` optionally overrides `DATABASE_URL` and must be loopback. Browser checks mock provider APIs; inspect composer/viewer screens on desktop/mobile in English, Simplified Chinese and Hong Kong Traditional Chinese. Cover selection/drop/paste, captions, retry/removal, lowered limits, expired sessions/drafts, locale/reload restoration, replies/mentions and full-resolution station labels.
+
+Only after explicit authorization of the test repository and both isolated development Blob stores, run real-provider acceptance with working App credentials, local PostgreSQL, Chromium and `cloudflared` available:
+
+```sh
+node --experimental-test-module-mocks --env-file-if-exists=.env --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/test-discussion-attachments-live.mts --live --publish
+```
+
+The harness runs a local HTTP bridge and temporary callback tunnel, exercises signed direct-upload completion, private-before-submit access, issue/reply rendering, boundary images and moderation, and cleans only its owned images/issues/schema. Append `--small` for the focused cache-removal regression. Preserve `/tmp/attachments_live_<run>.json` and any retained schema if cleanup is inconclusive; reconcile the recorded resources before repeating writes. Actual measurements and acceptance limits are recorded in [discussion attachments](docs/discussion-attachments.md).
+
+Administrator removal hides the website image immediately. Scheduled repair retries pending deletion; public originals/previews must return 404 before GitHub Camo caches are purged and checked for 404. Storage accounting is released only then. Keep `removed` rows/checkpoints when cleanup is pending; never clear uncertainty or manually release their quota. The normal upload-token guard can defer final deletion until its authorization expires. After deployment, smoke-test real Next.js callback routing, native image processing, memory/duration under deployment limits and cache removal in the intended environment.
 
 ### Automatic maintenance catch-up acceptance
 

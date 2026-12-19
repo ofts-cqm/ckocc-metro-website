@@ -46,6 +46,20 @@ Shared types/schemas live in `src/lib/contracts.ts` and `src/lib/schemas.ts`; ro
 | `/api/admin/accounts`, `/invitations`, `/operations`, `/settings`, `/sync`, `/email` | Role/freshness-protected management and diagnostics as required by each route.                                |
 | `POST /api/webhooks/github`, `GET/POST /api/internal/repair`                         | Signed GitHub ingestion and bearer-authenticated scheduled repair.                                            |
 
+### Discussion attachment endpoints
+
+| Endpoint                            | Access and purpose                                                                                                                                    |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/attachments/config`       | Public effective nonsecret count/byte/pixel limits; invalid configuration returns 503.                                                                |
+| `GET /api/attachments?draftId=…`    | Active account; own draft attachment state for restoration.                                                                                           |
+| `POST /api/attachments/reserve`     | Active account; `{draftId, bytes, contentType}`, atomic quota reservation; returns 201 with decimal `id` and private `pathname`.                      |
+| `POST /api/attachments/token`       | Active owner for Blob client-token requests; signed Blob callbacks enter the same trusted completion validator.                                       |
+| `POST /api/attachments/complete`    | Active owner; `{id}`; explicit validation/reconciliation after upload.                                                                                |
+| `GET /api/attachments/[id]/preview` | Active owner; private validated draft preview.                                                                                                        |
+| `DELETE /api/attachments/[id]`      | Active owner for unsubmitted draft images; fresh administrator for submitted images. Returns `{removed: true, cleanupPending}` after durable removal. |
+
+Mutation handlers enforce same-origin controls for browser requests. Token callback authentication is supplied by Blob. Guests cannot reserve, upload, restore private drafts or submit image references. These endpoints have independent attachment quotas rather than the map-upload allowances.
+
 Discussion request/reply payloads optionally include `attachmentDraftId` and ordered `attachments: [{id, caption}]`. Attachment IDs are decimal strings; captions allow up to 500 Unicode characters. Client-supplied image URLs and extra attachment fields are rejected. Guest attachment references are rejected; signed-in admission checks ready ownership, draft association, expiry and current policy transactionally. Repeating an already accepted operation retains its admitted policy. Issue detail and comment responses expose trusted visible images separately as `attachments` (`id`, `caption`, `imageUrl`, `previewUrl`, `width`, `height`), so arbitrary GitHub Markdown does not authorize external-image rendering. See [attachment lifecycle and endpoints](discussion-attachments.md).
 
 Merge/rollback IDs are website operation IDs, not arbitrary PR/repository identifiers. Receipt responses expose minimal authorized projections. Browser and server share validation, but server authorization remains decisive.
