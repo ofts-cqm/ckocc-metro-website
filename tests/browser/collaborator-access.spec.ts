@@ -38,6 +38,10 @@ async function mockApi(page: Page, user: SessionUser | null, state = "open") {
     const path = new URL(request.url()).pathname;
     if (path === "/api/auth/session") {
       await route.fulfill({ json: { user } });
+    } else if (path === "/api/attachments/config") {
+      await route.fulfill({
+        json: { maxImages: 5, maxBytes: 10485760, maxPixels: 32000000 },
+      });
     } else if (path === "/api/mentions") {
       const search = new URL(request.url()).searchParams.get("q")?.trim();
       await route.fulfill({
