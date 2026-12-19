@@ -1,5 +1,6 @@
 /** Opt-in isolated provider acceptance. Uses actual handlers and auth, not a deployed Next server. */
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -58,13 +59,6 @@ async function main() {
   await admin.query(`CREATE SCHEMA ${schema}`);
   dbUrl.searchParams.set("options", `-c search_path=${schema}`);
   process.env.DATABASE_URL = dbUrl.toString();
-  const { query, transaction, getPool } = await import("../src/server/db");
-  const handlers = await import("../src/server/attachments/handlers");
-  const storage = await import("../src/server/attachments/storage");
-  const store = await import("../src/server/attachments/store");
-  const { getAuth, withLoginContext } =
-    await import("../src/server/auth/config");
-  const { hashPassword } = await import("../src/server/auth/password");
   const github = async () =>
     new App({
       appId: process.env.GITHUB_APP_ID!,
@@ -80,6 +74,25 @@ async function main() {
           process.env.GITHUB_APP_INSTALLATION_ID,
       ),
     );
+  // Node's standalone TS loader needs an ESM SDK adapter; all provider requests remain real.
+  mock.module("../src/server/github/client.ts", {
+    namedExports: {
+      github,
+      repositoryConfig: () => ({
+        owner: "ofts-cqm",
+        repo: "ckocc-metro-map-test",
+        branch: "main",
+        key: "ofts-cqm/ckocc-metro-map-test",
+      }),
+    },
+  });
+  const { query, transaction, getPool } = await import("../src/server/db");
+  const handlers = await import("../src/server/attachments/handlers");
+  const storage = await import("../src/server/attachments/storage");
+  const store = await import("../src/server/attachments/store");
+  const { getAuth, withLoginContext } =
+    await import("../src/server/auth/config");
+  const { hashPassword } = await import("../src/server/auth/password");
   const { requestTemplate, commentTemplate } =
     await import("../src/server/github/templates");
   let cookie = "",
@@ -219,38 +232,44 @@ async function main() {
     const screenshot = await readFile(
       "public/gallery/zhuxi-station-upper-1600.webp",
     );
-    const svg = Buffer.from(
-      '<svg width="8000" height="4000"><rect width="8000" height="4000" fill="white"/><path d="M100 2000H7900" stroke="#1565c0" stroke-width="80"/><text x="200" y="1700" font-size="240">CKOCC: Station A - Central - Station B</text><text x="200" y="2500" font-size="120">Full-resolution station labels, 8000 x 4000</text></svg>',
-    );
-    const diagram = await sharp(svg).png().toBuffer();
-    await writeFile(`/tmp/${schema}-diagram.png`, diagram);
-    // Deterministic noisy JPEG exercises real decoding near both default boundaries.
-    const noise = Buffer.alloc(8000 * 4000 * 3);
-    let seed = 17;
-    for (let i = 0; i < noise.length; i++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
-      noise[i] = seed >>> 24;
-    }
-    let nearLimit = Buffer.alloc(0);
-    for (const quality of [50, 45, 40, 35]) {
-      nearLimit = await sharp(noise, {
-        raw: { width: 8000, height: 4000, channels: 3 },
-      })
-        .jpeg({ quality })
-        .toBuffer();
-      if (nearLimit.length <= 10 * 1048576) break;
-    }
-    await writeFile(`/tmp/${schema}-near-limit.jpg`, nearLimit);
-    assert(nearLimit.length <= 10 * 1048576 && nearLimit.length >= 8 * 1048576);
     const fixtures = [
       { name: "minecraft", bytes: screenshot, type: "image/webp" },
-      { name: "labeled-diagram-32mp", bytes: diagram, type: "image/png" },
-      {
-        name: "near-byte-and-pixel-limits",
-        bytes: nearLimit,
-        type: "image/jpeg",
-      },
     ];
+    if (!process.argv.includes("--small")) {
+      const svg = Buffer.from(
+        '<svg width="8000" height="4000"><rect width="8000" height="4000" fill="white"/><path d="M100 2000H7900" stroke="#1565c0" stroke-width="80"/><text x="200" y="1700" font-size="240">CKOCC: Station A - Central - Station B</text><text x="200" y="2500" font-size="120">Full-resolution station labels, 8000 x 4000</text></svg>',
+      );
+      const diagram = await sharp(svg).png().toBuffer();
+      await writeFile(`/tmp/${schema}-diagram.png`, diagram);
+      // Deterministic noisy JPEG exercises real decoding near both default boundaries.
+      const noise = Buffer.alloc(8000 * 4000 * 3);
+      let seed = 17;
+      for (let i = 0; i < noise.length; i++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+        noise[i] = seed >>> 24;
+      }
+      let nearLimit = Buffer.alloc(0);
+      for (const quality of [50, 45, 40, 35]) {
+        nearLimit = await sharp(noise, {
+          raw: { width: 8000, height: 4000, channels: 3 },
+        })
+          .jpeg({ quality })
+          .toBuffer();
+        if (nearLimit.length <= 10 * 1048576) break;
+      }
+      await writeFile(`/tmp/${schema}-near-limit.jpg`, nearLimit);
+      assert(
+        nearLimit.length <= 10 * 1048576 && nearLimit.length >= 8 * 1048576,
+      );
+      fixtures.push(
+        { name: "labeled-diagram-32mp", bytes: diagram, type: "image/png" },
+        {
+          name: "near-byte-and-pixel-limits",
+          bytes: nearLimit,
+          type: "image/jpeg",
+        },
+      );
+    }
     for (const fixture of fixtures) {
       const started = performance.now();
       const reserved = await post("/api/attachments/reserve", {
@@ -317,7 +336,7 @@ async function main() {
       id: op,
       actor_id: user,
     });
-    assert.equal(metadata.length, 3);
+    assert.equal(metadata.length, fixtures.length);
     for (const image of metadata) {
       published.push(image.id);
       for (const url of [image.imageUrl, image.previewUrl]) {
@@ -397,8 +416,8 @@ async function main() {
       await images.first().waitFor({ timeout: 30_000 });
       assert.equal(
         await images.count(),
-        6,
-        "Three images each in issue and reply",
+        fixtures.length * 2,
+        "Every image appears in both issue and reply",
       );
       for (const image of await images.all()) {
         await image.scrollIntoViewIfNeeded();
@@ -442,18 +461,26 @@ async function main() {
         headers: { origin, cookie },
       });
       assert.equal(response.status, 200);
-      assert.equal((await store.attachmentRecord(image.id)).status, "deleted");
+      assert(
+        ["removed", "deleted"].includes(
+          (await store.attachmentRecord(image.id)).status,
+        ),
+      );
     }
     let cached = true,
       poll = 0;
     for (; poll < 18; poll++) {
+      await storage.cleanupAttachments();
       const responses = await Promise.all(
         metadata
           .flatMap((image) => [image.imageUrl, image.previewUrl])
           .map((url) => fetch(url)),
       );
       cached = responses.some((response) => response.status === 200);
-      if (!cached) break;
+      const rows = await Promise.all(
+        metadata.map((image) => store.attachmentRecord(image.id)),
+      );
+      if (!cached && rows.every((row) => row.status === "deleted")) break;
       await new Promise((resolve) => setTimeout(resolve, 10_000));
     }
     await check("moderation-and-cache", {
@@ -471,6 +498,12 @@ async function main() {
     await check("github-proxy-cache-after-controlled-deletion", {
       statuses: githubCacheStatuses,
     });
+    assert(
+      githubCacheStatuses.every((status) => status === 404),
+      "Moderated images must be unavailable from GitHub Camo",
+    );
+    for (const image of metadata)
+      assert.equal((await store.attachmentRecord(image.id)).status, "deleted");
     assert.equal((await store.getOperationAttachments(op)).length, 0);
     assert.equal(
       (await gh.rest.issues.get({ owner, repo, issue_number: issue })).data
