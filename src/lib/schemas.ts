@@ -46,7 +46,26 @@ export const stationSchema = z
     ),
   })
   .strict();
-const common = { gameName: singleLine(64), locale: localeSchema };
+// Shape-only parsing is shared with historical operation reads. Current policy is
+// enforced transactionally at admission, never while reading stored discussions.
+const attachmentFields = {
+  attachmentDraftId: z.string().min(1).max(128).optional(),
+  attachments: z
+    .array(
+      z
+        .object({
+          id: z.string().regex(/^[1-9][0-9]*$/),
+          caption: safeText(500, false).default(""),
+        })
+        .strict(),
+    )
+    .optional(),
+};
+const common = {
+  gameName: singleLine(64),
+  locale: localeSchema,
+  ...attachmentFields,
+};
 const mentionsSchema = z
   .array(
     z

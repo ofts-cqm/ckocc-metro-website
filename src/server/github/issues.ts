@@ -1,3 +1,4 @@
+import type { PublishedAttachment } from "@/lib/attachments";
 import { verifiedAuthor } from "@/server/operations/attribution";
 import type { IssueSummary, IssueDetail, IssueComment } from "@/lib/contracts";
 import { requestSchema, commentSchema } from "@/lib/schemas";
@@ -57,6 +58,17 @@ async function matchingOperations(items: { body?: string | null }[]) {
   );
   return new Map(result.rows.map((op) => [op.id, op]));
 }
+function storedAttachments(op: Operation): PublishedAttachment[] {
+  return (op.checkpoint.discussionAttachments ?? []) as PublishedAttachment[];
+}
+async function visibleAttachments(
+  op: Operation | undefined,
+): Promise<PublishedAttachment[]> {
+  if (!op || !storedAttachments(op).length) return [];
+  const { getOperationAttachments } =
+    await import("@/server/attachments/store");
+  return getOperationAttachments(op.id);
+}
 function trustedRequest(issue: Issue, operations: Map<string, Operation>) {
   if (issue.user?.login !== expectedBotLogin()) return null;
   const id = operationMarker(issue.body);
@@ -66,7 +78,8 @@ function trustedRequest(issue: Issue, operations: Map<string, Operation>) {
   const parsed = requestSchema.safeParse(op.payload);
   if (
     !parsed.success ||
-    requestTemplate(parsed.data, op.id).body !== issue.body
+    requestTemplate(parsed.data, op.id, storedAttachments(op)).body !==
+      issue.body
   )
     return null;
   return parsed.data;
@@ -178,12 +191,15 @@ export async function listIssues(
 export async function issueDetail(number: number): Promise<IssueDetail> {
   // Eligibility is always fresh. A removed public label cannot survive a cached body.
   const issue = await assertEligibleIssue(number);
-  const request = trustedRequest(issue, await matchingOperations([issue]));
+  const operations = await matchingOperations([issue]);
+  const request = trustedRequest(issue, operations);
+  const op = operations.get(operationMarker(issue.body) ?? "");
   return {
     ...summary(issue),
     gameName: request?.gameName ?? null,
     body: issue.body || "",
     request,
+    attachments: request ? await visibleAttachments(op) : [],
   };
 }
 
@@ -205,51 +221,72 @@ export async function issueComments(number: number, page: number) {
     };
   });
   const operations = await matchingOperations(result.raw);
-  const comments: IssueComment[] = result.raw.map((c) => {
-    const marker = operationMarker(c.body);
-    const op = marker ? operations.get(marker) : undefined;
-    const parsed = commentSchema.safeParse(
-      op
-        ? {
-            gameName: op.payload.gameName,
-            comment: op.payload.comment,
-            locale: op.payload.locale,
-            replyToCommentId: op.payload.replyToCommentId,
-            mentions: op.payload.mentions,
-          }
-        : {},
-    );
-    const trusted =
-      c.user?.login === expectedBotLogin() &&
-      op?.kind === "comment" &&
-      op.result.commentId === c.id &&
-      op.payload.issueNumber === number &&
-      parsed.success &&
-      (commentTemplate(
-        parsed.data,
-        op.id,
-        verifiedAuthor(op),
-        issue.html_url,
-      ) === c.body ||
-        (verifiedAuthor(op) &&
-          commentTemplate(parsed.data, op.id, false, issue.html_url) ===
-            c.body));
-    const verified = !!trusted && !!op && verifiedAuthor(op);
-    return {
-      id: c.id,
-      body:
-        verified && parsed.success && op
-          ? commentTemplate(parsed.data, op.id, true, issue.html_url)
-          : c.body || "",
-      gameName: trusted && parsed.success ? parsed.data.gameName : null,
-      author: c.user?.login || "GitHub",
-      createdAt: c.created_at,
-      updatedAt: c.updated_at,
-      nameVerification: trusted ? (verified ? "verified" : "unverified") : null,
-      replyToCommentId:
-        trusted && parsed.success ? parsed.data.replyToCommentId : undefined,
-    };
-  });
+  const comments: IssueComment[] = await Promise.all(
+    result.raw.map(async (c) => {
+      const marker = operationMarker(c.body);
+      const op = marker ? operations.get(marker) : undefined;
+      const parsed = commentSchema.safeParse(
+        op
+          ? {
+              gameName: op.payload.gameName,
+              comment: op.payload.comment,
+              locale: op.payload.locale,
+              replyToCommentId: op.payload.replyToCommentId,
+              mentions: op.payload.mentions,
+              attachments: op.payload.attachments,
+              attachmentDraftId: op.payload.attachmentDraftId,
+            }
+          : {},
+      );
+      const trusted =
+        c.user?.login === expectedBotLogin() &&
+        op?.kind === "comment" &&
+        op.result.commentId === c.id &&
+        op.payload.issueNumber === number &&
+        parsed.success &&
+        (commentTemplate(
+          parsed.data,
+          op.id,
+          verifiedAuthor(op),
+          issue.html_url,
+          storedAttachments(op),
+        ) === c.body ||
+          (verifiedAuthor(op) &&
+            commentTemplate(
+              parsed.data,
+              op.id,
+              false,
+              issue.html_url,
+              storedAttachments(op),
+            ) === c.body));
+      const verified = !!trusted && !!op && verifiedAuthor(op);
+      return {
+        id: c.id,
+        attachments: trusted ? await visibleAttachments(op) : [],
+        body:
+          verified && parsed.success && op
+            ? commentTemplate(
+                parsed.data,
+                op.id,
+                true,
+                issue.html_url,
+                storedAttachments(op),
+              )
+            : c.body || "",
+        gameName: trusted && parsed.success ? parsed.data.gameName : null,
+        author: c.user?.login || "GitHub",
+        createdAt: c.created_at,
+        updatedAt: c.updated_at,
+        nameVerification: trusted
+          ? verified
+            ? "verified"
+            : "unverified"
+          : null,
+        replyToCommentId:
+          trusted && parsed.success ? parsed.data.replyToCommentId : undefined,
+      };
+    }),
+  );
   return { comments, page, hasMore: result.hasMore };
 }
 

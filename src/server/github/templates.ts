@@ -1,3 +1,4 @@
+import type { PublishedAttachment } from "@/lib/attachments";
 import type { RequestPayload, CommentPayload } from "@/lib/contracts";
 import type { MapManifest } from "@/server/maps/validate";
 import { PipelineError } from "@/server/operations/errors";
@@ -20,13 +21,33 @@ function excerpt(value: string, limit = 100): string {
     .slice(0, limit)
     .join("");
 }
-export function requestTemplate(payload: RequestPayload, id: string) {
+/** Metadata is resolved by the server, never from URLs supplied in a form. */
+export function attachmentMarkdown(attachments: PublishedAttachment[] = []) {
+  if (!attachments.length) return "";
+  return `\n\n## Images\n\n${attachments
+    .map((image) => {
+      // URL delimiters must not escape a generated Markdown destination.
+      const original = new URL(image.imageUrl);
+      const preview = new URL(image.previewUrl);
+      if (original.protocol !== "https:" || preview.protocol !== "https:")
+        throw new PipelineError("invalid_attachment_url", 422);
+      const url = (value: URL) =>
+        value.href.replaceAll("(", "%28").replaceAll(")", "%29");
+      return `[![Image ${image.id}](${url(preview)})](${url(original)})${image.caption ? `\n\n${plainText(image.caption)}` : ""}`;
+    })
+    .join("\n\n")}`;
+}
+export function requestTemplate(
+  payload: RequestPayload,
+  id: string,
+  attachments: PublishedAttachment[] = [],
+) {
   const heading = `Submitted in-game name (unverified): ${plainText(payload.gameName)}\n\nLocale: ${payload.locale}`;
   if (payload.kind === "general")
     return {
       title: `Request: ${excerpt(payload.comment)}`,
       body: bounded(
-        `## General thought\n\n${heading}\n\n${plainText(payload.comment)}\n\n${marker(id)}`,
+        `## General thought\n\n${heading}\n\n${plainText(payload.comment)}${attachmentMarkdown(attachments)}\n\n${marker(id)}`,
       ),
       labels: ["metro-request", "type:general"],
     };
@@ -43,7 +64,7 @@ export function requestTemplate(payload: RequestPayload, id: string) {
   return {
     title: `${payload.operation === "add" ? "Add" : "Update"} line: ${excerpt(name)}`,
     body: bounded(
-      `## Line ${payload.operation}\n\n${heading}\n\nLine name: ${plainText(payload.lineName ?? "Not supplied")}\n\nLine number: ${plainText(payload.lineNumber ?? "Not supplied")}\n\nLine type: ${payload.lineType}\n\nThe following is the proposed complete station order.\n\n| Order | Chinese name | English name | X | Z | Dimension |\n| --- | --- | --- | --- | --- | --- |\n${rows}\n\n## Notes\n\n${plainText(payload.notes)}\n\n${marker(id)}`,
+      `## Line ${payload.operation}\n\n${heading}\n\nLine name: ${plainText(payload.lineName ?? "Not supplied")}\n\nLine number: ${plainText(payload.lineNumber ?? "Not supplied")}\n\nLine type: ${payload.lineType}\n\nThe following is the proposed complete station order.\n\n| Order | Chinese name | English name | X | Z | Dimension |\n| --- | --- | --- | --- | --- | --- |\n${rows}\n\n## Notes\n\n${plainText(payload.notes)}${attachmentMarkdown(attachments)}\n\n${marker(id)}`,
     ),
     labels: [
       "metro-request",
@@ -57,12 +78,13 @@ export function commentTemplate(
   id: string,
   verified = false,
   issueUrl?: string,
+  attachments: PublishedAttachment[] = [],
 ) {
   const reply = payload.replyToCommentId
     ? `In reply to [comment #${payload.replyToCommentId}](${issueUrl || ""}#issuecomment-${payload.replyToCommentId})\n\n`
     : "";
   return bounded(
-    `Submitted in-game name (${verified ? "verified" : "unverified"}): ${plainText(payload.gameName)}\n\nLocale: ${payload.locale}\n\n${reply}${plainText(payload.comment)}\n\n${marker(id)}`,
+    `Submitted in-game name (${verified ? "verified" : "unverified"}): ${plainText(payload.gameName)}\n\nLocale: ${payload.locale}\n\n${reply}${plainText(payload.comment)}${attachmentMarkdown(attachments)}\n\n${marker(id)}`,
   );
 }
 export function pullRequestTemplate(manifest: MapManifest, details: string) {

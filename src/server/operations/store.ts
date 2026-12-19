@@ -190,6 +190,27 @@ export async function acceptOperation(input: {
         }),
       ],
     );
+    if (
+      (input.kind === "request" || input.kind === "comment") &&
+      Array.isArray(input.payload.attachments) &&
+      input.payload.attachments.length
+    ) {
+      const { admitDiscussionAttachments } =
+        await import("@/server/attachments/store");
+      const policy = await admitDiscussionAttachments(
+        client,
+        result.rows[0].id,
+        input.actorId,
+        input.payload
+          .attachments as import("@/lib/attachments").AttachmentReference[],
+        input.payload.attachmentDraftId as string | undefined,
+      );
+      const updated = await client.query<Operation>(
+        "UPDATE metro_operations SET checkpoint=checkpoint || $2::jsonb WHERE id=$1 RETURNING *",
+        [result.rows[0].id, JSON.stringify({ attachmentPolicy: policy })],
+      );
+      result.rows[0] = updated.rows[0];
+    }
     await client.query("INSERT INTO metro_outbox(operation_id) VALUES($1)", [
       result.rows[0].id,
     ]);

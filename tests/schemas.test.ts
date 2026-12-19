@@ -254,3 +254,31 @@ test("write payloads reject unexpected fields and client-supplied authority", ()
     false,
   );
 });
+
+test("attachment shape parsing is policy independent and never accepts client URLs", () => {
+  const payload = {
+    kind: "general",
+    gameName: "Player",
+    locale: "en-US",
+    comment: "Hello",
+    attachmentDraftId: "draft-42",
+    attachments: Array.from({ length: 6 }, (_, i) => ({
+      id: String(i + 1),
+      caption: "",
+    })),
+  };
+  assert.ok(requestSchema.safeParse(payload).success);
+  assert.equal(
+    requestSchema.safeParse({
+      ...payload,
+      attachments: [
+        { id: "1", caption: "", imageUrl: "https://example.invalid/image.png" },
+      ],
+    }).success,
+    false,
+  );
+  assert.equal(
+    requestSchema.safeParse({ ...payload, comment: "" }).success,
+    false,
+  );
+});

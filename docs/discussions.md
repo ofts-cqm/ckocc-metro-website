@@ -12,7 +12,7 @@ See the [documentation index](index.md) and [operator procedures](../DEPLOYMENT_
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | [src/lib/schemas.ts](../src/lib/schemas.ts)                                   | Strict general/line/comment payloads and text bounds.              |
 | [src/components/public-forms.tsx](../src/components/public-forms.tsx)         | Request/reply forms, mentions and draft preservation.              |
-| [src/components/discussion.tsx](../src/components/discussion.tsx)             | Structured request display and image-suppressing Markdown.         |
+| [src/components/discussion.tsx](../src/components/discussion.tsx)             | Structured request display, trusted attachment gallery, and image-suppressing ordinary Markdown.         |
 | [src/server/github/templates.ts](../src/server/github/templates.ts)           | Escaped GitHub text and operation markers.                         |
 | [src/server/github/issues.ts](../src/server/github/issues.ts)                 | Eligible discussions and stored-operation/template correspondence. |
 | [src/server/operations/discussion.ts](../src/server/operations/discussion.ts) | Queued issue/comment writes and uncertain-response lookup.         |
@@ -23,7 +23,11 @@ See the [documentation index](index.md) and [operator procedures](../DEPLOYMENT_
 
 ### Current behavior
 
-Discussion attachment uploads are not implemented. The schemas contain text/mention fields, GitHub templates escape user-entered Markdown, and `SafeMarkdown` replaces image nodes with text. The agreed future delivery is in the [discussion image attachments spec](../specs/discussion-image-attachments.md). Map uploads are a separate collaborator-only workflow.
+Active signed-in subscribers, collaborators, and administrators can attach images to general thoughts, line requests, and replies. Guests retain text participation. Forms submit an `attachmentDraftId` and ordered `{id, caption}` references; admission binds ready, unexpired images from that author and draft to the durable operation in the same database transaction. Existing text requirements still apply. See [discussion attachments](discussion-attachments.md) for upload, storage, and moderation behavior. Map uploads remain a separate collaborator-only workflow.
+
+GitHub templates generate image links only from server-owned publication metadata, preserving order and escaping captions like ordinary text. The operation checkpoints the exact published metadata before its GitHub write so uncertain writes and later attribution checks use the same body. Admission policy is stored separately; historical parsing does not consult current image limits. Empty image lists produce the original text-only templates byte for byte.
+
+The website displays attachment metadata only after matching the GitHub bot, operation marker, recorded target, and exact generated body. Removed images are filtered from that gallery using current database state. Moderation removes controlled objects without editing GitHub discussion bodies; this preserves template correspondence and avoids overwriting unrelated GitHub edits. Ordinary arbitrary Markdown images remain suppressed.
 
 All roles submitting requests/comments pass the existing public-write pause, challenge and per-IP controls. Only guests/subscribers consume the additional selected-mention allowance.
 
@@ -52,3 +56,7 @@ Replies and account mentions apply consistently to comments and general thoughts
 ### Historical testing evidence and remaining acceptance
 
 Unit coverage includes schemas, request eligibility/closing, reply target and mention validation, rate limits, and safe GitHub templates. Browser coverage includes discussion and collaborator access. Acceptance includes Chinese text, missing English names/line identifiers, string line numbers, custom/default dimensions, closed/locked/unlabeled discussions, chronological pagination, spoofed names, script/Markdown injection, selected versus plain-text mentions, and draft preservation on failure. Do not interpret old unexecuted checklists as passing evidence.
+
+### Attachment integration verification (2026-12-18)
+
+Local regression tests exercised guest rejection, active-role request references, historical text templates, ordered images and caption escaping, immutable attribution after image removal, account-deletion publication blockers, existing reply/mention behavior, and existing account/issue eligibility. These are local tests with mocked provider boundaries; provider, browser, and deployment acceptance are recorded separately in [discussion attachments](discussion-attachments.md). The [delivery spec](../specs/discussion-image-attachments.md) remains until required acceptance finishes.

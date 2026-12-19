@@ -46,6 +46,8 @@ Shared types/schemas live in `src/lib/contracts.ts` and `src/lib/schemas.ts`; ro
 | `/api/admin/accounts`, `/invitations`, `/operations`, `/settings`, `/sync`, `/email` | Role/freshness-protected management and diagnostics as required by each route.                                |
 | `POST /api/webhooks/github`, `GET/POST /api/internal/repair`                         | Signed GitHub ingestion and bearer-authenticated scheduled repair.                                            |
 
+Discussion request/reply payloads optionally include `attachmentDraftId` and ordered `attachments: [{id, caption}]`. Attachment IDs are decimal strings; captions allow up to 500 Unicode characters. Client-supplied image URLs and extra attachment fields are rejected. Guest attachment references are rejected; signed-in admission checks ready ownership, draft association, expiry and current policy transactionally. Repeating an already accepted operation retains its admitted policy. Issue detail and comment responses expose trusted visible images separately as `attachments` (`id`, `caption`, `imageUrl`, `previewUrl`, `width`, `height`), so arbitrary GitHub Markdown does not authorize external-image rendering. See [attachment lifecycle and endpoints](discussion-attachments.md).
+
 Merge/rollback IDs are website operation IDs, not arbitrary PR/repository identifiers. Receipt responses expose minimal authorized projections. Browser and server share validation, but server authorization remains decisive.
 
 ### Recorded implementation and deployment history

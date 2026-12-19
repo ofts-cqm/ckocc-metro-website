@@ -236,6 +236,8 @@ export const postRequest = route(async (request) => {
   const payload = requestSchema.parse(
     user ? { ...input.payload, gameName: user.name } : input.payload,
   );
+  if (payload.attachments?.length && !user)
+    throw new PipelineError("unauthorized", 401);
   requestTemplate(payload, "00000000-0000-0000-0000-000000000000");
   const mentionCount =
     payload.kind === "general"
@@ -301,6 +303,8 @@ export const postComment = route(async (request, context) => {
   const payload = commentSchema.parse(
     user ? { ...input.payload, gameName: user.name } : input.payload,
   );
+  if (payload.attachments?.length && !user)
+    throw new PipelineError("unauthorized", 401);
   commentTemplate(
     payload,
     "00000000-0000-0000-0000-000000000000",
@@ -738,6 +742,8 @@ export const internalRepair = route(async (request) => {
   const { repairEmailJobs } = await import("@/server/email/jobs");
   const email = await repairEmailJobs();
   const deletedUploads = await cleanupStaging();
+  const { cleanupAttachments } = await import("@/server/attachments/storage");
+  const deletedAttachments = await cleanupAttachments();
   await pruneSecurityRecords();
   const operation = await acceptOperation({
     kind: "sync",
@@ -747,7 +753,13 @@ export const internalRepair = route(async (request) => {
     authorize: async () => undefined,
   });
   await launchOperation(operation.id);
-  return json({ repaired, email, deletedUploads, operationId: operation.id });
+  return json({
+    repaired,
+    email,
+    deletedUploads,
+    deletedAttachments,
+    operationId: operation.id,
+  });
 });
 
 export const postWebhook = route(async (request) => {
