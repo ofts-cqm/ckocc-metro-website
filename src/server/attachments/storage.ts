@@ -105,7 +105,7 @@ export async function completeAttachment(id: string, ownerId?: string) {
   // Full resolution bytes are retained; preview is reproducible and only stored at publication.
   const result = await query<AttachmentRow>(
     `UPDATE metro_attachments SET status='ready',size=$2,width=$3,height=$4,content_type=$5,
- charged_bytes=$6,daily_bytes=$2 WHERE id=$1 AND status='reserved' RETURNING *`,
+ charged_bytes=$6,daily_bytes=$2 WHERE id=$1 AND status='reserved' AND EXISTS(SELECT 1 FROM metro_profiles p WHERE p.user_id=metro_attachments.owner_id AND p.active) RETURNING *`,
     [
       id,
       bytes.length,
@@ -164,7 +164,7 @@ export async function handleAttachmentUpload(
         );
       const until = Date.now() + 15 * 60_000;
       const issued = await query(
-        "UPDATE metro_attachments SET upload_until=$2 WHERE id=$1 AND status='reserved'",
+        "UPDATE metro_attachments SET upload_until=$2 WHERE id=$1 AND status='reserved' AND EXISTS(SELECT 1 FROM metro_profiles p WHERE p.user_id=metro_attachments.owner_id AND p.active)",
         [row.id, new Date(until)],
       );
       if (!issued.rowCount)
@@ -213,7 +213,16 @@ async function publishOne(id: string) {
           "This image cannot be published. Review the operation.",
           409,
         );
-      await getActiveUser(row.owner_id);
+      const active = await client.query(
+        "SELECT 1 FROM metro_profiles WHERE user_id=$1 AND active FOR SHARE",
+        [row.owner_id],
+      );
+      if (!active.rowCount)
+        throw new AppError(
+          "unauthorized",
+          "This account is no longer active.",
+          401,
+        );
       const bytes = await readAttachment(row),
         validated = await validateAttachment(bytes, row.policy),
         p = paths(row);
@@ -307,6 +316,8 @@ export async function deleteRemovedAttachment(id: string) {
     } catch (error) {
       if (!(error instanceof BlobNotFoundError)) throw error;
     }
+    // Repeated cleanup removes late-arriving uncertain writes, but cannot yet release their reservation.
+    if (row.publication_unknown) return false;
     await client.query(
       "UPDATE metro_attachments SET status='deleted',charged_bytes=0 WHERE id=$1",
       [id],
