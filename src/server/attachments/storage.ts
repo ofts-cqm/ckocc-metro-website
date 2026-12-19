@@ -13,6 +13,7 @@ import {
   type AttachmentRow,
 } from "./store";
 import { validateAttachment } from "./validate";
+import { discoverCamoUrls, originsUnavailable, purgeCamoUrls } from "./camo";
 function token(published = false) {
   const value =
     process.env[
@@ -313,10 +314,28 @@ export async function removeAttachment(id: string) {
     "UPDATE metro_attachments SET status='removed',removed_at=COALESCE(removed_at,now()) WHERE id=$1 AND status<>'deleted'",
     [id],
   );
-  await deleteRemovedAttachment(id);
+  try {
+    return await deleteRemovedAttachment(id);
+  } catch (error) {
+    // Removal is already durable. Provider failure must not report that hiding
+    // the image failed; repair keeps the pending cleanup and its quota charge.
+    console.error("Attachment cleanup pending", {
+      attachmentId: id,
+      errorType: error instanceof Error ? error.name : "UnknownError",
+      stack:
+        error instanceof Error
+          ? error.stack?.split("\n").slice(1).join("\n")
+          : undefined,
+      status:
+        typeof error === "object" && error !== null && "status" in error
+          ? Number(error.status)
+          : undefined,
+    });
+    return false;
+  }
 }
 export async function deleteRemovedAttachment(id: string) {
-  return transaction(async (client) => {
+  const removed = await transaction(async (client) => {
     const result = await client.query<AttachmentRow>(
       "SELECT * FROM metro_attachments WHERE id=$1 FOR UPDATE",
       [id],
@@ -347,12 +366,35 @@ export async function deleteRemovedAttachment(id: string) {
     }
     // Repeated cleanup removes late-arriving uncertain writes, but cannot yet release their reservation.
     if (row.publication_unknown) return false;
-    await client.query(
-      "UPDATE metro_attachments SET status='deleted',charged_bytes=0 WHERE id=$1",
+    return row;
+  });
+  if (!removed) return false;
+  const origins = [removed.image_url, removed.preview_url].filter(
+    (url): url is string => Boolean(url),
+  );
+  if (origins.length) {
+    // Do not purge while the origin CDN still serves bytes: that would recache
+    // the removed image. Retain quota until all controlled references are gone.
+    if (!(await originsUnavailable(origins))) return false;
+    const checkpoint = await query<{ github_camo_urls: string[] | null }>(
+      "SELECT github_camo_urls FROM metro_attachments WHERE id=$1",
       [id],
     );
-    return true;
-  });
+    let proxies = checkpoint.rows[0].github_camo_urls;
+    if (!proxies) {
+      proxies = await discoverCamoUrls(origins);
+      await query(
+        "UPDATE metro_attachments SET github_camo_urls=$2 WHERE id=$1 AND status='removed'",
+        [id, proxies],
+      );
+    }
+    if (!(await purgeCamoUrls(proxies))) return false;
+  }
+  const completed = await query(
+    "UPDATE metro_attachments SET status='deleted',charged_bytes=0 WHERE id=$1 AND status='removed' AND NOT publication_unknown",
+    [id],
+  );
+  return Boolean(completed.rowCount);
 }
 export async function cleanupAttachments() {
   const rows = await query<{

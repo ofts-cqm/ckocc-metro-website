@@ -115,8 +115,8 @@ export async function deleteImage(
         "This image is unavailable.",
         404,
       );
-    await removeAttachment(id);
-    return json({ removed: true });
+    const cleaned = await removeAttachment(id);
+    return json({ removed: true, cleanupPending: !cleaned });
   } catch (e) {
     return apiError(e);
   }
