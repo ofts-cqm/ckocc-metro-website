@@ -1,6 +1,6 @@
 # Deployment and testing procedures
 
-Use this guide to configure, operate, and test the website. The current repository is deployed, as confirmed by the owner on 2026-10-21; provisioning steps apply to new environments or resource changes. Record feature/test results in [TECHNICAL_SPEC.md](TECHNICAL_SPEC.md), which explains the implementation behind these procedures.
+Use this guide to configure, operate, and test the website. The owner confirmed deployment on 2026-10-21; later source changes have their own dated evidence and acceptance limits. Provisioning steps apply to new environments or resource changes. Record behavior, decisions, and actual test results in the relevant [feature documentation](docs/index.md). New delivery plans live in `specs/` and remain static during implementation.
 
 ## Resources and configuration
 
@@ -78,7 +78,7 @@ The approved bootstrap reference map is available before first publication. Logi
 1. Register a GitHub App under the data repository owner, disable unused OAuth/device flows, generate a private key, and install it on only the intended repository. Record App ID and installation ID separately.
 2. Grant Contents, Issues, and Pull requests **write**, Metadata and Checks **read**. Keep Workflows/Administration permissions and validation bypass rights away from the runtime identity. Confirm its exact bot login.
 3. Initialize the data repository's default branch with the approved `maps/network.json`, `maps/network.png`, and `maps/manifest.json`. Pre-create `metro-request`, `type:general`, `type:line-update`, `operation:add`, and `operation:update` labels. The production repository is [ofts-cqm/ckocc-metro-map](https://github.com/ofts-cqm/ckocc-metro-map); local acceptance uses `ofts-cqm/ckocc-metro-map-test`.
-4. Install the reviewed workflow/validator using an administrator identity. For structurally compatible RMP exports of any version, install the updated `data-repository-template/scripts/validate_map.py` and `prepare_manifest.py` on the data repository default branch before deploying website support; it validates structure without a version allowlist and checks that the manifest editor version matches the JSON. Follow the [validation template instructions](data-repository-template/README.md), including pinning checkout to a verified release commit. Require trusted GitHub Actions `validate-map` and strict up-to-date branches, with no validation bypass. Disable force pushes.
+4. Install the reviewed workflow/validator using an administrator identity. For structurally compatible RMP exports of any version, install the updated `data-repository-template/scripts/validate_map.py` and `prepare_manifest.py` on the data repository default branch before deploying website support; it validates structure without a version allowlist and checks that the manifest editor version matches the JSON. Follow the [validation template instructions](docs/map-repository.md), including pinning checkout to a verified release commit. Require trusted GitHub Actions `validate-map` and strict up-to-date branches, with no validation bypass. Disable force pushes.
 5. Permit administrators and the application to merge through PRs; enable merge commits. If website confirmation supplies approval, do not also require a separate GitHub approval. Keep merger-identity permissions separate from the validation rules so identity access cannot bypass checks.
 6. In App webhook settings, enable `https://<origin>/api/webhooks/github`, SSL verification, and Push, Pull request, Issues, and Issue comment events. Match `GITHUB_WEBHOOK_SECRET` and confirm delivery. Do not use a locale prefix or block provider callbacks behind interactive authentication.
 7. Exercise competing PRs, invalid content, rollback, duplicate confirmations, and publication recovery against the test repository. Only then set `WEBSITE_MERGES_ENABLED=true` in the target environment.
@@ -89,7 +89,7 @@ The optional local data checkout is independent of website source:
 git clone https://github.com/ofts-cqm/ckocc-metro-map.git map-data
 ```
 
-Administrators should inspect summary/selected issues, compare PNGs, reopen JSON in the editor, and check concurrent edits before merging. To restore a historical map, use **Create rollback PR**, then separately review/merge it. For non-website history use the [manual rollback procedure](data-repository-template/README.md#preparing-a-rollback-manually). Do not restore an obsolete manifest with a plain revert. Decide separately whether to reopen resolved requests.
+Administrators should inspect summary/selected issues, compare PNGs, reopen JSON in the editor, and check concurrent edits before merging. To restore a historical map, use **Create rollback PR**, then separately review/merge it. For non-website history use the [manual rollback procedure](docs/map-repository.md#preparing-a-rollback-manually). Do not restore an obsolete manifest with a plain revert. Decide separately whether to reopen resolved requests.
 
 ## Email setup and enablement
 
@@ -132,7 +132,7 @@ The deleted email can register again as a new account. Shared contributions, del
 3. For first-time setup, bootstrap the administrator interactively against the intended database, install repository protections, and configure webhooks/callbacks. Preserve an existing deployed administrator on routine updates.
 4. Verify `CRON_SECRET` and the `/api/internal/repair` schedule from `vercel.json` (04:23 UTC daily). Normal jobs launch immediately; use administrator retry/sync for recovery that cannot wait for the next sweep.
 5. Check the public HTTPS origin/session cookies, database access, one controlled upload and signed callback, GitHub webhook, Workflow dispatch/completion/publication, and repair authentication. Confirm native Argon2/sharp behavior with the real map and check runtime memory/duration/plan limits.
-6. Record dated results and limitations beside the affected specification. Gate email/website merges on their configuration checks rather than assuming deployment enables them.
+6. Record dated results and limitations in the affected feature documentation. Gate email/website merges on their configuration checks rather than assuming deployment enables them.
 
 ## Testing
 
@@ -249,7 +249,7 @@ This sends real messages through the application worker to `success@simulator.am
 
 ### Functional acceptance checklist
 
-Record each result/fix in the relevant technical-spec testing notes, and rerun affected checks after fixes.
+Record each result/fix in the relevant feature documentation, and rerun affected checks after fixes. Preserve the executed environment and remaining acceptance limits.
 
 - **Accounts:** login/logout, invitations and concurrent redemption, password reset/disabled-session revocation, account-name enforcement, guest name protection, fresh-admin and role boundaries, public privileged-signup rejection, subscriber activation/token replay, promotion/demotion and last-admin protection.
 - **Requests/discussion:** real challenge success/rejection, general and line requests, Chinese text, missing optional names, string line numbers, custom/default dimensions, integer coordinates, comments/replies/mentions, guest quota, chronological pagination, closed/locked/unlabeled rejection, safe Markdown and explicit issue closing.
